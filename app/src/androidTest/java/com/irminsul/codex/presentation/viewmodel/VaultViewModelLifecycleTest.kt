@@ -496,7 +496,8 @@ class VaultViewModelLifecycleTest {
             chunkSizeBytes: Int,
             onChunk: suspend (ByteArray) -> Unit
         ): VaultStreamReadResult {
-            error("Simulated provider stream interruption before first byte")
+            if (emitPartialBeforeFailure) onChunk("PROVIDER_PARTIAL\\n".toByteArray())
+            error("Simulated provider stream interruption")
         }
         override suspend fun streamOfflineMarkdown(
             treeUri: String,
