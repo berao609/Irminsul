@@ -31,6 +31,12 @@ class SavedAnswerCitationListTest {
                 passageOrdinal = 4,
                 documentTitle = null,
                 status = SavedAnswerCitationStatus.DOCUMENT_MISSING
+            ),
+            SavedAnswerCitationReference(
+                documentId = "doc-unavailable",
+                passageOrdinal = 5,
+                documentTitle = "Unavailable source",
+                status = SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE
             )
         )
 
@@ -49,6 +55,8 @@ class SavedAnswerCitationListTest {
             "The source changed after this note was saved. The exact cited passage still exists, but the saved snapshot no longer matches the current source."
         ).assertExists()
         composeRule.onNodeWithText("Original Library document is missing. This reference is stale.")
+            .assertExists()
+        composeRule.onNodeWithText("Could not check this reference. It is not being treated as valid.")
             .assertExists()
         assertEquals(1, composeRule.onAllNodesWithText("Open current source passage").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("Open current source passage").performClick()
