@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -278,12 +279,13 @@ class AssistantSavedAnswerCitationsTest {
         val answer = (1..12).joinToString(" ") { id ->
             "[source:verified:document:doc-$id:passage:0]"
         }
-        val resolution = kotlinx.coroutines.launch {
+        val resolution = launch {
             AssistantSavedAnswerCitations.resolve(answer, repository)
         }
 
         started.await()
-        resolution.cancelAndJoin()
+        resolution.cancel()
+        resolution.join()
 
         assertTrue(resolution.isCancelled)
         assertEquals(0, active.get())
