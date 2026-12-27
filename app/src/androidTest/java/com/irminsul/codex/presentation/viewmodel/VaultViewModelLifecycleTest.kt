@@ -120,9 +120,53 @@ class VaultViewModelLifecycleTest {
         }
     }
 
+    @Test
+    fun providerFailureOpensEncryptedOfflineCopyWithReadOnlyCitationState() {
+        val first = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
+        val second = VaultFile("note-b", "answer-b.md", "answer-b.md", 64L, 2L, false)
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(
+                    LifecycleVaultRepository(first, second, offlineOnly = true)
+                )
+                store.put("vault-offline-fallback", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first { !it.isLoading && !it.isRefreshing }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(first)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.selectedNote?.file?.documentId == first.documentId &&
+                            it.selectedNoteIsOfflineCopy
+                    }
+                }
+            }
+
+            assertTrue(viewModel.uiState.value.message.orEmpty().contains("encrypted offline copy"))
+            assertEquals(
+                SavedAnswerCitationStatus.LOOKUP_UNAVAILABLE,
+                viewModel.uiState.value.savedAnswerCitations.single().status
+            )
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
     private class LifecycleVaultRepository(
         private val first: VaultFile,
-        private val second: VaultFile
+        private val second: VaultFile,
+        private val offlineOnly: Boolean = false
     ) : VaultRepository {
         override suspend fun currentVault() =
             VaultLocation("content://vault/lifecycle", "Lifecycle vault", true, false)
@@ -133,7 +177,9 @@ class VaultViewModelLifecycleTest {
         override suspend fun listFolders(): List<VaultFolder> = emptyList()
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
 
-        override suspend fun readMarkdown(file: VaultFile): VaultNote = when (file.documentId) {
+        override suspend fun readMarkdown(file: VaultFile): VaultNote {
+            if (offlineOnly) error("Simulated provider unavailability")
+            return when (file.documentId) {
             first.documentId -> VaultNote(
                 first,
                 "# First answer\n\nEvidence [source:verified:document:doc-blocked:passage:0].",
@@ -141,7 +187,13 @@ class VaultViewModelLifecycleTest {
             )
             second.documentId -> VaultNote(second, "# Second answer", "revision-b")
             else -> error("Unexpected note identity.")
+            }
         }
+
+        override suspend fun readOfflineMarkdown(treeUri: String, file: VaultFile): VaultNote? =
+            if (offlineOnly && file.documentId == first.documentId) {
+                VaultNote(first, "# First answer offline\\n\\nEvidence [source:verified:document:doc-blocked:passage:0].", "offline-revision")
+            } else null
 
         override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
             error("Not used")
