@@ -13,6 +13,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VaultUiStateTest {
+
+    @Test
+    fun noteLoadIdentityRejectsSupersededRequestsAndVaultSwitches() {
+        val firstVault = VaultUiState(vault = VaultLocation("content://vault-a", "Vault A", true, true))
+        val firstRequest = VaultNoteOpenIdentity(generation = 4, vaultTreeUri = "content://vault-a")
+
+        assertTrue(firstVault.isCurrentNoteOpen(firstRequest, activeGeneration = 4))
+        assertFalse(firstVault.isCurrentNoteOpen(firstRequest, activeGeneration = 5))
+
+        val switchedVault = firstVault.copy(
+            vault = VaultLocation("content://vault-b", "Vault B", true, true)
+        )
+        assertFalse(switchedVault.isCurrentNoteOpen(firstRequest, activeGeneration = 4))
+    }
+
     @Test
     fun clearingSelectedNoteRemovesEveryNoteBoundCitationAndOfflineFlag() {
         val file = VaultFile(

@@ -107,6 +107,16 @@ data class VaultUiState(
     val message: String? = null
 )
 
+internal data class VaultNoteOpenIdentity(
+    val generation: Long,
+    val vaultTreeUri: String?
+)
+
+internal fun VaultUiState.isCurrentNoteOpen(
+    identity: VaultNoteOpenIdentity,
+    activeGeneration: Long
+): Boolean = identity.generation == activeGeneration && vault?.treeUri == identity.vaultTreeUri
+
 data class VaultStreamedNote(
     val file: VaultFile,
     val linePages: List<List<String>> = emptyList(),
@@ -161,6 +171,7 @@ class VaultViewModel(
     private var searchJob: Job? = null
     private var graphJob: Job? = null
     private var openNoteJob: Job? = null
+    private var openNoteGeneration: Long = 0
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
     private var extractionGeneration: Long = 0
@@ -665,6 +676,7 @@ class VaultViewModel(
         if (_uiState.value.isLoading || _uiState.value.isRefreshing) return
         searchJob?.cancel()
         graphJob?.cancel()
+        openNoteGeneration++
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         extractionGeneration++
@@ -1168,29 +1180,33 @@ class VaultViewModel(
             openStreamedNote(file)
             return
         }
+        val identity = VaultNoteOpenIdentity(++openNoteGeneration, _uiState.value.vault?.treeUri)
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update { it.withoutSelectedNote().copy(error = null, message = null) }
         openNoteJob = viewModelScope.launch {
             try {
-                val treeUri = _uiState.value.vault?.treeUri
+                val treeUri = identity.vaultTreeUri
                 val note = try {
                     repository.readMarkdown(file)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (providerError: Exception) {
+                    if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
                     if (providerError is VaultReadLimitException) {
                         openStreamedNote(file)
                         return@launch
                     }
                     val offline = treeUri?.let { repository.readOfflineMarkdown(it, file) }
                     if (offline != null) {
+                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
                         val document = withContext(Dispatchers.Default) {
                             VaultMarkdownParser.parse(offline.content, offline.file.displayName)
                         }
                         val savedAnswerCitations = AssistantSavedAnswerCitations.resolveSavedNote(
                             offline.content, documentRepository
                         )
+                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
                         _uiState.update {
                             it.copy(
                                 selectedNote = offline,
@@ -1208,6 +1224,7 @@ class VaultViewModel(
                     }
                     throw providerError
                 }
+                if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
                 val hasOfflineCopy = treeUri?.let { repository.hasOfflineMarkdown(it, file) } == true
                 val document = withContext(Dispatchers.Default) {
                     VaultMarkdownParser.parse(note.content, note.file.displayName)
@@ -1215,6 +1232,7 @@ class VaultViewModel(
                 val savedAnswerCitations = AssistantSavedAnswerCitations.resolveSavedNote(
                     note.content, documentRepository
                 )
+                if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
                 val filesSnapshot = _uiState.value.files
                 _uiState.update {
                     it.copy(
@@ -1283,7 +1301,8 @@ class VaultViewModel(
                         }
                         _uiState.update { current ->
                             val selected = current.selectedNote
-                            if (selected != null &&
+                            if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                                selected != null &&
                                 selected.file.documentId == file.documentId &&
                                 selected.revision == note.revision
                             ) current.copy(linkIndex = index) else current
@@ -1297,14 +1316,17 @@ class VaultViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(isMutating = false, error = error.message ?: "Could not open this note.")
+                if (_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) {
+                    _uiState.update {
+                        it.copy(isMutating = false, error = error.message ?: "Could not open this note.")
+                    }
                 }
             }
         }
     }
 
     private fun openStreamedNote(file: VaultFile) {
+        val identity = VaultNoteOpenIdentity(++openNoteGeneration, _uiState.value.vault?.treeUri)
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update {
@@ -1330,7 +1352,8 @@ class VaultViewModel(
                 pendingLines.clear()
                 _uiState.update { current ->
                     val streamed = current.streamedNote
-                    if (streamed?.file?.documentId == file.documentId)
+                    if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                        streamed?.file?.documentId == file.documentId)
                         current.copy(streamedNote = streamed.copy(linePages = streamed.linePages + listOf(batch)))
                     else current
                 }
@@ -1378,7 +1401,8 @@ class VaultViewModel(
                     throw cancelled
                 } catch (providerError: Exception) {
                     if (total != 0L) throw providerError
-                    val tree = _uiState.value.vault?.treeUri ?: throw providerError
+                    if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
+                    val tree = identity.vaultTreeUri ?: throw providerError
                     decoder.reset()
                     carry = ByteArray(0)
                     val offline = repository.streamOfflineMarkdown(tree, file, MAX_STREAMED_NOTE_BYTES) { chunk ->
@@ -1387,7 +1411,8 @@ class VaultViewModel(
                     } ?: throw providerError
                     _uiState.update { current ->
                         val streamed = current.streamedNote
-                        if (streamed?.file?.documentId == file.documentId)
+                        if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                            streamed?.file?.documentId == file.documentId)
                             current.copy(message = "Opened an encrypted offline copy. It is read-only and may be out of date.")
                         else current
                     }
@@ -1399,7 +1424,8 @@ class VaultViewModel(
                 publishLines(force = true)
                 _uiState.update { current ->
                     val streamed = current.streamedNote
-                    if (streamed?.file?.documentId == file.documentId)
+                    if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                        streamed?.file?.documentId == file.documentId)
                         current.copy(streamedNote = streamed.copy(isLoading = false, revision = result.revision))
                     else current
                 }
@@ -1408,7 +1434,8 @@ class VaultViewModel(
             } catch (error: Exception) {
                 _uiState.update { current ->
                     val streamed = current.streamedNote
-                    if (streamed?.file?.documentId == file.documentId)
+                    if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                        streamed?.file?.documentId == file.documentId)
                         current.copy(streamedNote = streamed.copy(linePages = emptyList(), isLoading = false,
                             error = error.message ?: "Could not stream this note."))
                     else current
@@ -1418,6 +1445,7 @@ class VaultViewModel(
     }
 
     fun closeNote() {
+        openNoteGeneration++
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update { it.withoutSelectedNote().copy(error = null, message = null) }
