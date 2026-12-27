@@ -155,11 +155,12 @@ class LibraryAssistantJourneyTest {
         assertEquals(7, matchingSnapshot.pageAtSave)
         assertEquals("page[7]/block[1]", matchingSnapshot.selectorAtSave)
 
+        val currentPdf = requireNotNull(restoredPdf)
         repository.replace(
-            requireNotNull(restoredPdf).copy(
+            currentPdf.copy(
                 sourceRevision = "c".repeat(64),
                 passages = listOf(
-                    restoredPdf.passages.single().copy(
+                    currentPdf.passages.single().copy(
                         text = "Updated source: the derivative of x squared is still two x."
                     )
                 )
