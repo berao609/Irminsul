@@ -129,6 +129,13 @@ data class VaultStreamedNote(
     val isOfflineCopy: Boolean = false
 )
 
+internal fun VaultStreamedNote.statusLabel(): String =
+    if (isOfflineCopy) {
+        "Encrypted offline copy · read-only · may be out of date"
+    } else {
+        "Large note · streamed read-only preview"
+    }
+
 internal fun VaultUiState.isShowing(
     note: VaultNote,
     vaultTreeUri: String,

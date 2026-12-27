@@ -109,7 +109,7 @@ fun VaultScreen(
                 TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
                 Text(streamedNote.file.relativePath, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold)
-                Text("Large note · streamed read-only preview",
+                Text(streamedNote.statusLabel(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("This note is read incrementally and displayed in a lazy list. Editing is disabled to avoid loading the full file into memory.",

@@ -91,6 +91,20 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun streamedReaderLabelsOfflineCopiesAsReadOnlyAndPotentiallyStale() {
+        val file = VaultFile("streamed", "large.md", "large.md", 40L * 1024 * 1024, 1L, false)
+
+        assertEquals(
+            "Large note · streamed read-only preview",
+            VaultStreamedNote(file).statusLabel()
+        )
+        assertEquals(
+            "Encrypted offline copy · read-only · may be out of date",
+            VaultStreamedNote(file, isOfflineCopy = true).statusLabel()
+        )
+    }
+
+    @Test
     fun clearingOfflineCopiesRemovesOfflineStreamButKeepsOnlineStream() {
         val file = VaultFile(
             documentId = "streamed-note",
