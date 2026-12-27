@@ -125,7 +125,8 @@ data class VaultStreamedNote(
     val linePages: List<List<String>> = emptyList(),
     val isLoading: Boolean = true,
     val revision: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val isOfflineCopy: Boolean = false
 )
 
 internal fun VaultUiState.isShowing(
@@ -156,6 +157,7 @@ internal fun VaultUiState.afterOfflineCopiesCleared(vaultTreeUri: String): Vault
     if (vault?.treeUri != vaultTreeUri) return this
     val updated = copy(
         cacheUsage = cacheUsage.copy(offlineContentBytes = 0, offlineContentItems = 0),
+        streamedNote = streamedNote?.takeUnless { it.isOfflineCopy },
         selectedNoteHasOfflineCopy = false,
         isManagingCache = false,
         message = "Encrypted offline copies removed. Original vault files were not changed."
@@ -177,6 +179,7 @@ class VaultViewModel(
     private var openNoteJob: Job? = null
     private var openNoteGeneration: Long = 0
     private var cacheOperationGeneration: Long = 0
+    private var offlineCacheGeneration: Long = 0
     private var noteIndexJob: Job? = null
     private var extractionJob: Job? = null
     private var extractionGeneration: Long = 0
@@ -704,9 +707,7 @@ class VaultViewModel(
     fun clearOfflineCopies() {
         val vault = _uiState.value.vault ?: return
         if (_uiState.value.isManagingCache) return
-        openNoteGeneration++
-        openNoteJob?.cancel()
-        noteIndexJob?.cancel()
+        offlineCacheGeneration++
         val generation = beginCacheOperation(vault.treeUri)
         viewModelScope.launch {
             try {
@@ -1244,6 +1245,7 @@ class VaultViewModel(
             return
         }
         val identity = VaultNoteOpenIdentity(++openNoteGeneration, _uiState.value.vault?.treeUri)
+        val offlineGeneration = offlineCacheGeneration
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update { it.withoutSelectedNote().copy(error = null, message = null) }
@@ -1260,16 +1262,19 @@ class VaultViewModel(
                         openStreamedNote(file)
                         return@launch
                     }
+                    if (offlineGeneration != offlineCacheGeneration) throw providerError
                     val offline = treeUri?.let { repository.readOfflineMarkdown(it, file) }
                     if (offline != null) {
-                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
+                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration) ||
+                            offlineGeneration != offlineCacheGeneration) return@launch
                         val document = withContext(Dispatchers.Default) {
                             VaultMarkdownParser.parse(offline.content, offline.file.displayName)
                         }
                         val savedAnswerCitations = AssistantSavedAnswerCitations.resolveSavedNote(
                             offline.content, documentRepository
                         )
-                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
+                        if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration) ||
+                            offlineGeneration != offlineCacheGeneration) return@launch
                         _uiState.update {
                             it.copy(
                                 selectedNote = offline,
@@ -1390,6 +1395,7 @@ class VaultViewModel(
 
     private fun openStreamedNote(file: VaultFile) {
         val identity = VaultNoteOpenIdentity(++openNoteGeneration, _uiState.value.vault?.treeUri)
+        val offlineGeneration = offlineCacheGeneration
         openNoteJob?.cancel()
         noteIndexJob?.cancel()
         _uiState.update {
@@ -1404,6 +1410,7 @@ class VaultViewModel(
             val pendingLines = mutableListOf<String>()
             var carry = ByteArray(0)
             var total = 0L
+            var readingOfflineCopy = false
             val decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -1416,6 +1423,7 @@ class VaultViewModel(
                 _uiState.update { current ->
                     val streamed = current.streamedNote
                     if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                        (!readingOfflineCopy || offlineGeneration == offlineCacheGeneration) &&
                         streamed?.file?.documentId == file.documentId)
                         current.copy(streamedNote = streamed.copy(linePages = streamed.linePages + listOf(batch)))
                     else current
@@ -1464,14 +1472,27 @@ class VaultViewModel(
                     throw cancelled
                 } catch (providerError: Exception) {
                     if (total != 0L) throw providerError
-                    if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration)) return@launch
+                    if (!_uiState.value.isCurrentNoteOpen(identity, openNoteGeneration) ||
+                        offlineGeneration != offlineCacheGeneration) throw providerError
                     val tree = identity.vaultTreeUri ?: throw providerError
+                    readingOfflineCopy = true
+                    _uiState.update { current ->
+                        val streamed = current.streamedNote
+                        if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&
+                            streamed?.file?.documentId == file.documentId) {
+                            current.copy(
+                                streamedNote = streamed.copy(isOfflineCopy = true),
+                                message = "Opened an encrypted offline copy. It is read-only and may be out of date."
+                            )
+                        } else current
+                    }
                     decoder.reset()
                     carry = ByteArray(0)
                     val offline = repository.streamOfflineMarkdown(tree, file, MAX_STREAMED_NOTE_BYTES) { chunk ->
                         total += chunk.size
                         decode(chunk)
                     } ?: throw providerError
+                    if (offlineGeneration != offlineCacheGeneration) return@launch
                     _uiState.update { current ->
                         val streamed = current.streamedNote
                         if (current.isCurrentNoteOpen(identity, openNoteGeneration) &&

@@ -91,6 +91,29 @@ class VaultUiStateTest {
     }
 
     @Test
+    fun clearingOfflineCopiesRemovesOfflineStreamButKeepsOnlineStream() {
+        val file = VaultFile(
+            documentId = "streamed-note",
+            displayName = "large.md",
+            relativePath = "large.md",
+            sizeBytes = 40L * 1024 * 1024,
+            lastModifiedMillis = 1L,
+            isWritable = false
+        )
+        val offline = VaultUiState(
+            vault = VaultLocation("content://vault-a", "Vault A", true, false),
+            streamedNote = VaultStreamedNote(
+                file, linePages = listOf(listOf("offline")), isLoading = false,
+                revision = "offline-revision", isOfflineCopy = true
+            )
+        )
+        val online = offline.copy(streamedNote = offline.streamedNote?.copy(isOfflineCopy = false))
+
+        assertNull(offline.afterOfflineCopiesCleared("content://vault-a").streamedNote)
+        assertEquals(online.streamedNote, online.afterOfflineCopiesCleared("content://vault-a").streamedNote)
+    }
+
+    @Test
     fun offlineCacheCompletionForPreviousVaultCannotClearCurrentVaultNoteState() {
         val currentFile = VaultFile(
             documentId = "current-note",
