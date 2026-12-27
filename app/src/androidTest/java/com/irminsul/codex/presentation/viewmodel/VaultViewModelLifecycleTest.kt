@@ -3,7 +3,6 @@ package com.irminsul.codex.presentation.viewmodel
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
-import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRecord
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
