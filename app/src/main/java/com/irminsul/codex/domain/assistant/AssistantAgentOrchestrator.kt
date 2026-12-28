@@ -5,6 +5,7 @@ import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentExecutionStep
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
@@ -169,6 +170,26 @@ class AssistantAgentOrchestrator(
             }
         } else null
         try {
+        if (executionRunId != null) {
+            val lease = checkNotNull(executionLease)
+            val persistedRun = executionJournal!!.getRun(executionRunId)
+                ?: error("The durable execution run no longer exists.")
+            when (persistedRun.status) {
+                AgentRunStatus.QUEUED -> {
+                    val running = persistedRun.copy(
+                        status = AgentRunStatus.RUNNING,
+                        startedAtEpochMillis = maxOf(clock.millis().coerceAtLeast(0), persistedRun.createdAtEpochMillis)
+                    )
+                    check(ownershipRepository!!.updateRunOwned(
+                        running, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                    )) {
+                        "The run lost its fencing lease before entering RUNNING."
+                    }
+                }
+                AgentRunStatus.RUNNING -> Unit
+                else -> error("Only a queued or already-running run can enter the provider execution loop.")
+            }
+        }
         executionLease?.let { request.onExecutionLeaseAcquired?.invoke(it) }
         var nextStepSequence = if (executionRunId != null) {
             executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
