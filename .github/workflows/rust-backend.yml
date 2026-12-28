@@ -40,10 +40,33 @@ jobs:
           components: clippy, rustfmt
 
       - name: Verify formatting
+        id: fmt
+        continue-on-error: true
         run: cargo fmt --all -- --check
 
       - name: Run Clippy
+        id: clippy
+        continue-on-error: true
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run tests
+        id: tests
+        continue-on-error: true
         run: cargo test --workspace --all-targets --locked
+
+      - name: Aggregate Rust validation results
+        if: always()
+        env:
+          FORMAT: ${{ steps.fmt.outcome }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          failed=0
+          for result in "$FORMAT" "$CLIPPY" "$TESTS"; do
+            printf 'Validation result: %s\n' "$result"
+            if [[ "$result" != "success" ]]; then failed=1; fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more Rust validations failed or did not run."
+            exit 1
+          fi
