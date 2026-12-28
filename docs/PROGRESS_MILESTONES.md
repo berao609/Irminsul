@@ -3877,3 +3877,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 - Follow-up regression: the encrypted Room Library journey now reopens a DOCX citation after database/repository recreation, checks the exact passage identity, and compares its saved source revision, page, and package selector. This remains test evidence for the persistence boundary, not physical SAF acceptance.
 - Test commit: `a62b55c42e33569242d3228c35df3f718be9ad1e`. Exact-head CI remains pending.
+
+
+## Library source-preview process restoration — implementation slice (2026-12-28)
+
+- The open imported-document ID and highlighted passage ordinal now use saveable Compose state. The screen restores stable identities, then reloads the authoritative encrypted Library record; it does not serialize document content into saved UI state.
+- Added a Compose state-restoration instrumentation test for a selected document/passage pair and the empty initial state.
+- Commit: `7f9216a115a9770c6457060598fe433bd1e87c3b`. Exact-head Android and CodeQL verification is pending.
+- This covers saved-instance-state restoration in the Compose test harness. It does not prove an actual OS process-kill/relaunch on physical hardware. Full physical process recreation, SAF/provider continuity, and original DOCX viewer deep-linking remain open.
