@@ -105,6 +105,44 @@ class LibraryAssistantJourneyTest {
         assertEquals(pdf, restoredPdf)
         assertEquals(docx, restoredDocx)
 
+        // A saved DOCX citation must reopen against the exact structural package
+        // location after repository recreation, without pretending the location
+        // proves which source revision the model saw during answer generation.
+        val docxAnswer = "The table evidence [source:verified:document:${docx.id}:passage:0]."
+        val reopenedDocxCitation = AssistantSavedAnswerCitations.resolve(
+            docxAnswer,
+            repository
+        ).single()
+        assertEquals(docx.id, reopenedDocxCitation.documentId)
+        assertEquals(0, reopenedDocxCitation.passageOrdinal)
+        assertEquals(SavedAnswerCitationStatus.AVAILABLE_BUT_UNVERIFIED, reopenedDocxCitation.status)
+
+        val savedDocxAnswer = """
+            ---
+            type: assistant-generated-answer
+            source_citations:
+              - document_id: "${docx.id}"
+                passage_ordinal: 0
+                source_revision_at_save: "${"b".repeat(64)}"
+                source_page_at_save: 2
+                source_selector_at_save: "word/document.xml:p[4]"
+            ---
+
+            # Saved DOCX answer
+
+            The table evidence [source:verified:document:${docx.id}:passage:0].
+        """.trimIndent()
+        val reopenedDocxSnapshot = AssistantSavedAnswerCitations.resolveSavedNote(
+            savedDocxAnswer,
+            repository
+        ).single()
+        assertEquals(
+            SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT,
+            reopenedDocxSnapshot.status
+        )
+        assertEquals(2, reopenedDocxSnapshot.pageAtSave)
+        assertEquals("word/document.xml:p[4]", reopenedDocxSnapshot.selectorAtSave)
+
         // Selection is user-owned durable state: recreate its store just as the app
         // would after process restart, then feed that exact allowlist into retrieval.
         selectionStore.setSelected(pdf.id, true)
