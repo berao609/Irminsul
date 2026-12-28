@@ -4020,3 +4020,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Tightened the MCP contract further: every durable guarantee (including server-enforced idempotency) must provide a stable resource identity that binds endpoint, target, and credential generation. The handler verifies both argument and resource hashes before the first call; replay compatibility re-computes that resource hash before allowing a same-key retry. Added a regression proving resource/credential rotation blocks idempotent replay as well as receipt lookup. Commits: `838d3cbce64429a61e0386fab9cebf88dc778aa7`, `e3d500bdf0b8c8badeb8f57ca4f6173978817dd6`, `52ccc2e0ead7f177f0948097b3aa6fac7c8647fd`, `4323426125c56151de3e74783e71cdb2dfff5bc6`.
 
 - Added a real `VaultScreen` Compose instrumentation journey for a saved Assistant answer: open the note from the Library list, recreate the ViewModel while restoring Compose saved state, and verify the UI reopens the exact provider document and re-reads its content rather than restoring a stale body snapshot. This is saved-instance-state/ViewModel recreation coverage, not physical OS process-kill evidence. Commit: `deae60a06325b5b80c2975b760f1c1a349e551d0`, assertion cleanup `43aaee5ede673f43f14775dde3e22b87fb38d836`.
+
+
+## Android CI timeout guardrails — 2026-12-29
+
+- Added a generous 240-minute job-level timeout to the Debug APK workflow so emulator startup or other hung steps cannot occupy a runner indefinitely.
+- Added a dedicated 180-minute timeout around the complete `connectedDebugAndroidTest` Gradle invocation, with a five-minute TERM-to-KILL grace period. This allows unusually slow TCG/software-emulated runs while preserving every instrumentation test and assertion.
+- The one-hour job-level reserve allows the workflow to finish diagnostics and proceed through APK build, signature verification, and artifact upload after a slow test run. A timeout remains a visible failed validation through the existing result aggregator; it is not treated as success or skipped.
+- Existing in-flight runs retain their original workflow definition; these limits apply to subsequent runs.
+- Commit: `61b8fc41b1e396e6f33151db22cf8722eacd6493`.
