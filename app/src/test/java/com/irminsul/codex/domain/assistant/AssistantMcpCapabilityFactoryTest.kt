@@ -1,6 +1,10 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +35,22 @@ class AssistantMcpCapabilityFactoryTest {
     private val invoker = AssistantMcpToolInvoker { _, _, _ ->
         AssistantMcpToolResult(listOf("untrusted result"))
     }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun durableIdentity(resourceIdentity: String = "example-server:lookup:record-7") =
+        AssistantToolExecutionIdentity(
+            runId = "run-mcp-durable",
+            stepId = "step-mcp-durable",
+            callId = "call-mcp-durable",
+            idempotencyKey = "key-mcp-durable",
+            resourceIdentitySha256 = sha256(resourceIdentity),
+            argumentsSha256 = sha256("""{"query":"hello"}"""),
+            providerConfigurationFingerprintSha256 = "a".repeat(64),
+            credentialGenerationReference = "123e4567-e89b-12d3-a456-426614174000"
+        )
 
     @Test
     fun remoteToolsAreNamespacedAndAlwaysConfirmable() {
@@ -165,6 +185,10 @@ class AssistantMcpCapabilityFactoryTest {
     fun queryableMcpReceiptCanResolveAnUncertainCallWithoutReplayingIt() = runBlocking {
         val durableInvoker = object : AssistantMcpDurableToolInvoker {
             override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override val adapterId = "mcp.test-queryable-receipt"
+            override val adapterVersion = "receipt-v1"
+            override fun resourceIdentity(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
+                "example-server:lookup:record-7"
             override suspend fun callTool(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
                 AssistantMcpToolResult(listOf("legacy path"))
             override suspend fun callToolDurably(
@@ -176,9 +200,13 @@ class AssistantMcpCapabilityFactoryTest {
             override suspend fun reconcileToolCall(
                 serverId: String,
                 toolName: String,
-                arguments: StructuredData.ObjectValue,
-                identity: AssistantToolExecutionIdentity
-            ) = AssistantMcpEffectReconciliation.Completed(AssistantMcpToolResult(listOf("verified completion")))
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+            ): AssistantMcpEffectReconciliation {
+                assertEquals("key-mcp-durable", identity.idempotencyKey)
+                assertEquals(sha256("""{"query":"hello"}"""), identity.argumentsSha256)
+                assertEquals(sha256("example-server:lookup:record-7"), identity.resourceIdentitySha256)
+                return AssistantMcpEffectReconciliation.Completed(AssistantMcpToolResult(listOf("verified completion")))
+            }
         }
         val manifest = AssistantMcpCapabilityFactory.create(
             "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
@@ -194,7 +222,7 @@ class AssistantMcpCapabilityFactoryTest {
                 call,
                 AssistantToolExecutionPolicy(canExecuteActions = true),
                 AssistantToolConfirmation.Approved(call.callId, call.arguments),
-                AssistantToolExecutionIdentity("run-2", "step-2", call.callId, "key-2")
+                durableIdentity()
             )
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
         assertEquals("verified completion",
@@ -205,6 +233,10 @@ class AssistantMcpCapabilityFactoryTest {
     fun queryableMcpReceiptThatCannotResolveTheEffectRemainsOutcomeUnknown() = runBlocking {
         val durableInvoker = object : AssistantMcpDurableToolInvoker {
             override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override val adapterId = "mcp.test-queryable-receipt"
+            override val adapterVersion = "receipt-v1"
+            override fun resourceIdentity(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
+                "example-server:lookup:record-7"
             override suspend fun callTool(serverId: String, toolName: String, arguments: StructuredData.ObjectValue) =
                 AssistantMcpToolResult(emptyList())
             override suspend fun callToolDurably(
@@ -216,8 +248,7 @@ class AssistantMcpCapabilityFactoryTest {
             override suspend fun reconcileToolCall(
                 serverId: String,
                 toolName: String,
-                arguments: StructuredData.ObjectValue,
-                identity: AssistantToolExecutionIdentity
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
             ) = AssistantMcpEffectReconciliation.Unknown
         }
         val manifest = AssistantMcpCapabilityFactory.create(
@@ -234,7 +265,7 @@ class AssistantMcpCapabilityFactoryTest {
                 call,
                 AssistantToolExecutionPolicy(canExecuteActions = true),
                 AssistantToolConfirmation.Approved(call.callId, call.arguments),
-                AssistantToolExecutionIdentity("run-3", "step-3", call.callId, "key-3")
+                durableIdentity()
             )
         assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
     }
