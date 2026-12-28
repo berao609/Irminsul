@@ -204,6 +204,73 @@ class IrminsulCapabilityToolRegistryTest {
 
 
     @Test
+    fun taskStatusMutationIsOutcomeUnknownWhenPostconditionDoesNotMatch() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("verify-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val original = ProjectTask(
+            id = "verify-task",
+            projectId = project.id,
+            title = "Verify status",
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 1
+        )
+        projects.createTask(original)
+        projects.postMutationTaskRead = original
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.task.update_status",
+            "task_id" to text(original.id),
+            "expected_updated_at_epoch_ms" to number(original.updatedAtEpochMillis.toString()),
+            "status" to text("COMPLETED")
+        )
+
+        val result = dispatcher.dispatchAsync(
+            call,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            AssistantToolExecutionIdentity("verify-run", "verify-step", call.callId, "verify-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(original.id).status)
+        assertEquals(original, projects.postMutationTaskRead)
+    }
+
+    @Test
+    fun taskStatusMutationIsOutcomeUnknownWhenPostconditionReadFails() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("verify-read-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val original = ProjectTask(
+            id = "verify-read-task",
+            projectId = project.id,
+            title = "Verify read failure",
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 1
+        )
+        projects.createTask(original)
+        projects.failPostMutationTaskRead = true
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.task.update_status",
+            "task_id" to text(original.id),
+            "expected_updated_at_epoch_ms" to number(original.updatedAtEpochMillis.toString()),
+            "status" to text("COMPLETED")
+        )
+
+        val result = dispatcher.dispatchAsync(
+            call,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            AssistantToolExecutionIdentity("verify-read-run", "verify-read-step", call.callId, "verify-read-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(ProjectTaskStatus.COMPLETED, projects.tasks.getValue(original.id).status)
+    }
+
+    @Test
     fun taskStatusMutationIsAbortedWhenBeforeImageCannotBePersisted() = runTest {
         val projects = FakeProjectRepository()
         val project = Project("project-before-image", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
@@ -702,6 +769,8 @@ class IrminsulCapabilityToolRegistryTest {
         val projects = linkedMapOf<String, Project>()
         val tasks = linkedMapOf<String, ProjectTask>()
         val mutationEvents = mutableListOf<String>()
+        var postMutationTaskRead: ProjectTask? = null
+        var failPostMutationTaskRead: Boolean = false
         override suspend fun createProject(project: Project) { projects[project.id] = project }
         override suspend fun updateProject(project: Project) { projects[project.id] = project }
         override suspend fun getProject(id: String) = projects[id]
@@ -751,7 +820,13 @@ class IrminsulCapabilityToolRegistryTest {
             undoReceipts[request.undoIdempotencyKey] = request
             return TaskStatusUndoResult.APPLIED
         }
-        override suspend fun getTask(id: String) = tasks[id]
+        override suspend fun getTask(id: String): ProjectTask? {
+            if ("task-update" in mutationEvents) {
+                if (failPostMutationTaskRead) error("Simulated canonical read failure after task update.")
+                postMutationTaskRead?.let { return it }
+            }
+            return tasks[id]
+        }
         override suspend fun tasksForProject(projectId: String, limit: Int) =
             tasks.values.filter { it.projectId == projectId }.take(limit)
         override suspend fun deleteTask(id: String) { tasks.remove(id) }
