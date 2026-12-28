@@ -556,6 +556,17 @@ class AssistantRecoveredExecutionCoordinatorTest {
             journal.getReconciliationReceipt(step.idempotencyKey)?.outcome
         )
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+
+        // The durable observation is reusable once authorization is restored; the adapter
+        // must not be called a second time merely because the first acceptance was blocked.
+        val retry = coordinator.reconcileUnknownEffect(step.id)
+        assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, retry.status)
+        assertEquals(6, authorizations)
+        assertEquals(1, observations)
+        assertEquals(
+            AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            journal.steps.getValue(step.id).status
+        )
     }
 
     @Test
