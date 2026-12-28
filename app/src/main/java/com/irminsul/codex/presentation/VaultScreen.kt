@@ -111,7 +111,6 @@ fun VaultScreen(
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             noteRestoration.clear()
-            noteRestoration.clear()
             viewModel.selectVault(uri.toString())
         }
     }
