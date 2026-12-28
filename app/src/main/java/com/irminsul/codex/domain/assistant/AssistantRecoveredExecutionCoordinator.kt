@@ -451,6 +451,14 @@ class AssistantRecoveredExecutionCoordinator(
                     ?.takeIf { it.observationId == mapped.observationId }
                     ?: error("Reconciliation observation was not durable after persistence.")
             }
+            // A receipt can be durable before the checkpoint transition. Revalidate
+            // authorization at the final acceptance boundary as well, including when a
+            // previously persisted receipt is being reused.
+            when (val authorization = authorizer.authorize()) {
+                is AssistantExecutionAuthorization.Blocked ->
+                    return blocked("Authorization changed before the reconciliation result could be accepted: ${authorization.reason}. The external effect remains recorded without terminal confirmation.")
+                AssistantExecutionAuthorization.Allowed -> Unit
+            }
             val latest = journal.getStep(step.id) ?: error("The original checkpoint disappeared.")
             check(latest.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN &&
                 latest.runId == receipt.runId && latest.toolCallId == receipt.callId &&
