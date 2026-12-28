@@ -317,6 +317,72 @@ class AssistantMcpCapabilityFactoryTest {
     }
 
     @Test
+    fun queryableMcpReceiptIsNotUsedAfterResourceOrCredentialGenerationChanges() = runBlocking {
+        var receiptLookups = 0
+        val durableInvoker = object : AssistantMcpDurableToolInvoker {
+            override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override val adapterId = "mcp.test-queryable-receipt"
+            override val adapterVersion = "receipt-v1"
+            override fun resourceIdentity(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = "example-server:lookup:record-7:credential-generation-rotated"
+            override suspend fun callTool(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = AssistantMcpToolResult(emptyList())
+            override suspend fun callToolDurably(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ) = AssistantMcpToolResult(emptyList())
+            override suspend fun reconcileToolCall(
+                serverId: String,
+                toolName: String,
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+            ): AssistantMcpEffectReconciliation {
+                receiptLookups++
+                return AssistantMcpEffectReconciliation.Completed(AssistantMcpToolResult(listOf("stale receipt")))
+            }
+        }
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
+        )
+        val dispatcher = AssistantToolDispatcher(AssistantCapabilityRegistry(
+            listOf(manifest),
+            listOf(AssistantCapabilityGrant(
+                manifest.id, manifest.version,
+                setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+            ))
+        ))
+        val step = AgentExecutionStep(
+            id = "step-mcp-rotated",
+            runId = "run-mcp-restart",
+            sequence = 0,
+            toolCallId = "call-mcp-restart",
+            idempotencyKey = "key-mcp-restart",
+            toolName = "mcp.example-server.lookup",
+            argumentsJson = """{"query":"hello"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The original effect has an uncertain outcome.",
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 200L,
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "mcp.test-queryable-receipt",
+            effectAdapterVersion = "receipt-v1",
+            resourceIdentitySha256 = sha256("example-server:lookup:record-7"),
+            providerConfigurationFingerprintSha256 = "a".repeat(64),
+            credentialGenerationReference = "123e4567-e89b-12d3-a456-426614174000"
+        )
+
+        assertEquals(null, dispatcher.reconcileExternalEffect(step))
+        assertEquals("A rotated resource/credential identity must not query the old receipt.", 0, receiptLookups)
+    }
+
+    @Test
     fun queryableMcpReceiptThatCannotResolveTheEffectRemainsOutcomeUnknown() = runBlocking {
         val durableInvoker = object : AssistantMcpDurableToolInvoker {
             override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
