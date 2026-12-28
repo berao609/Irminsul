@@ -3987,3 +3987,13 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Commits: `2d9019a8b2b02b3729e6f9daa045b8dee4fbeb32`, `f3298dd5b657b8a73cf3e17a51d89a6a9ad12823`, `07436eb6a6329df30615c4874892e3cbde256eb2`, `cd3c7c1d59845c6ff06b2cfd4c5aed7763f77545`, `e927c8e3362cb2b69fb904f9394093049fb5ae35`, `6aa9bd5a670e5240fc0c714da00d5c9a1b9cfb40`.
 
 - Added a ViewModel regression for same-reference MCP bearer-token replacement: it cancels the active Assistant turn, disconnects the prior transport session, stores the replacement in the protected credential-store seam, and preserves only the opaque reference in server configuration. Commit: `def3afd635beb61f9c93d166a00088cefc93fbc2`.
+
+
+## Owner-fenced ordinary Assistant run lifecycle — 2026-12-28
+
+- Removed the unowned `QUEUED → RUNNING` transition in ordinary Assistant chat. A run is created only as `QUEUED`, then this process claims a fencing lease and commits `RUNNING` through `updateRunOwned` before provider dispatch.
+- Passed that exact preclaimed lease into `AssistantAgentOrchestrator`; it verifies the lease is still current rather than attempting a second claim. The same lease is handed back to lifecycle finalization.
+- Removed the unowned terminal-write fallback. Run finalization now requires a current persisted lease; cancellation/error recovery reuses a still-current lease or claims a new one before recovering steps and terminalizing.
+- If the ownership contract is unavailable, ordinary chat remains tool-free rather than creating an unowned durable run.
+- Added an integration assertion that the RUNNING transition is owner-fenced before the first provider request and the terminal transition is also owner-fenced. Updated the fake ownership repository to retain nonterminal leases.
+- Commits: `8b665ec97fd87c5dcdd42befac67855d3ed33f54`, `ca99a4a7b0317cb7c2c9e054fd9219b586a94bc5`, `69fe6002e476972568c8ebe4e32f361031aa4c88`, `4027ce40ffc1378feef04420ae5a4c4bc02e4b6c`, `52ef8fa972d8b2296e99055cd84fd6b0225058d7`, `3089de3551ae1f92206595a7ea4d000e47a7db31`, `46f27a555f195c6da487580ee12a5cb7ec1c4abc`.
