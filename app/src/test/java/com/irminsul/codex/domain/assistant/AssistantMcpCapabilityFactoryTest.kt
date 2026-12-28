@@ -245,6 +245,30 @@ class AssistantMcpCapabilityFactoryTest {
         assertEquals(1, durableCalls)
         assertEquals(identity.idempotencyKey, receivedIdentity?.idempotencyKey)
         assertEquals(identity.resourceIdentitySha256, receivedIdentity?.resourceIdentitySha256)
+
+        val recoverableStep = AgentExecutionStep(
+            id = "step-idempotent-mcp",
+            runId = "run-idempotent-mcp",
+            sequence = 0,
+            toolCallId = call.callId,
+            idempotencyKey = identity.idempotencyKey,
+            toolName = call.toolId,
+            argumentsJson = """{"query":"hello"}""",
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "Process ended while the server-enforced idempotent call was in progress.",
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 200L,
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+            effectAdapterId = "mcp.test-idempotency",
+            effectAdapterVersion = "idempotency-v1",
+            resourceIdentitySha256 = identity.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = identity.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = identity.credentialGenerationReference
+        )
+        assertTrue(dispatcher.isRecoveryEligible(recoverableStep))
+        assertFalse(dispatcher.isRecoveryEligible(
+            recoverableStep.copy(resourceIdentitySha256 = sha256("rotated-server-credential"))
+        ))
     }
 
     @Test
