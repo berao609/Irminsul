@@ -87,7 +87,9 @@ class IrminsulCapabilityToolRegistryTest {
             status = AgentExecutionStepStatus.RECOVERY_PENDING,
             failureReason = "Fresh approval required.",
             createdAtEpochMillis = 10, updatedAtEpochMillis = 11,
-            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+            effectAdapterId = "irminsul.project.create",
+            effectAdapterVersion = "2"
         )
         assertTrue(dispatcher.isRecoveryEligible(recoveredStep))
         assertFalse(dispatcher.isRecoveryEligible(recoveredStep.copy(toolName = "vault.note.create")))
