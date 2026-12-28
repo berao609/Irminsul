@@ -391,6 +391,7 @@ class AssistantConversationServiceImplTest {
     fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
         lateinit var agentRepository: FakeAgentRepository
         lateinit var journal: FakeAgentExecutionJournal
+        var ownerFencedUpdatesBeforeProvider = 0
         val service = createService(
             onPersistenceCreated = { repository, executionJournal ->
                 agentRepository = repository
@@ -414,7 +415,10 @@ class AssistantConversationServiceImplTest {
                     )
                 }
             }
-        ) { _ -> success() }
+        ) { _ ->
+            ownerFencedUpdatesBeforeProvider = journal.ownedRunUpdateCount
+            success()
+        }
 
         val result = service.send(
             listOf(AssistantConversationMessage.User("Check the result")),
@@ -426,6 +430,8 @@ class AssistantConversationServiceImplTest {
         assertEquals(AgentRunStatus.FAILED, run.status)
         assertTrue(run.result.orEmpty().contains("remains unresolved"))
         assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.listSteps(run.id).single().status)
+        assertEquals("The run must enter RUNNING under a lease before provider dispatch.", 1, ownerFencedUpdatesBeforeProvider)
+        assertEquals("Both RUNNING and terminal transitions must be owner-fenced.", 2, journal.ownedRunUpdateCount)
     }
 
     @Test
