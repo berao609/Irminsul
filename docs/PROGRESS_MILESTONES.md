@@ -3912,3 +3912,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Updated the test journal's lease fake to permit takeover only for the same terminal run states accepted by the production recovery coordinator (`FAILED`, `INTERRUPTED`, `LEASE_EXPIRED`), while retaining fencing and expiry checks.
 - Existing coordinator coverage still exercises provider authorization revocation at the final dispatch boundary. This new test covers the production service's guarded core-capability wrapper on the recovery path.
 - Commit sequence: `ca9b5a5`, `bfe67b7`, `f251a32`. Exact-head Android unit and instrumentation verification is pending; no test pass is claimed.
+
+
+## Provider identity revalidation at external-effect recovery boundaries — 2026-12-28
+
+- Found a recovery-time authorization gap: provider configuration/credential generation was checked on entry to `reconcileUnknownEffect`, but could change while the run lease was being acquired or while the adapter observation was in flight.
+- Added fail-closed revalidation immediately before adapter observation and again before accepting/persisting its result. If the provider identity changes during the read-only observation, no reconciliation receipt is written and the original checkpoint remains `OUTCOME_UNKNOWN`.
+- Provider identity lookup exceptions now become a blocked recovery result; coroutine cancellation still propagates. No adapter observation is attempted when the identity cannot be verified.
+- Added regressions for revocation before adapter dispatch, identity change during observation, and credential-store lookup failure.
+- Implementation commit: `d77a1674e9dd525c10f740f9e82c326fe034fbda`; regression tests: `4f057d41009e48a7e57ec832ff0dfbd9eeba3e14`. Exact-head CI pending.
