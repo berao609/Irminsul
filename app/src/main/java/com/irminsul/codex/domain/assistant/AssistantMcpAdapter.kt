@@ -2,7 +2,6 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
 import java.util.Locale
-import java.time.Clock
 
 /** Metadata received from an MCP server. Treat every field as untrusted input. */
 data class AssistantMcpRemoteTool(
@@ -493,7 +492,14 @@ private class McpRemoteToolHandler(
             }
             AssistantMcpEffectReconciliation.NotApplied ->
                 com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.ConfirmedFailure(
-                    receiptPayloadJson = "{\\"outcome\\":\\"not_applied\\",\\"idempotency_key\\":${jsonString(identity.idempotencyKey)}}",
+                    receiptPayloadJson = RecoveryArgumentsJson.encode(
+                        StructuredData.ObjectValue(
+                            mapOf(
+                                "outcome" to StructuredData.StringValue("not_applied"),
+                                "idempotency_key" to StructuredData.StringValue(identity.idempotencyKey)
+                            )
+                        )
+                    ),
                     observedAtEpochMillis = observedAt,
                     reason = "The MCP server independently confirmed that the original operation was not applied."
                 )
@@ -506,27 +512,14 @@ private class McpRemoteToolHandler(
     }
 
     private fun encodeReceiptPayload(result: AssistantMcpToolResult): String =
-        "{\\"content\\":[${result.textContent.joinToString(",") { jsonString(it) }}],\\"is_error\\":false}"
-
-    private fun jsonString(value: String): String = buildString {
-        append('"')
-        value.forEach { character ->
-            when (character) {
-                '"' -> append("\\\"")
-                '\\' -> append("\\\\")
-                '\b' -> append("\\b")
-                '\u000C' -> append("\\f")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (character.code < 0x20) {
-                    append("\\u")
-                    append(character.code.toString(16).padStart(4, '0'))
-                } else append(character)
-            }
-        }
-        append('"')
-    }
+        RecoveryArgumentsJson.encode(
+            StructuredData.ObjectValue(
+                mapOf(
+                    "content" to StructuredData.ArrayValue(result.textContent.map(StructuredData::StringValue)),
+                    "is_error" to StructuredData.BooleanValue(false)
+                )
+            )
+        )
 
     private fun resultOutcome(
         result: AssistantMcpToolResult,
