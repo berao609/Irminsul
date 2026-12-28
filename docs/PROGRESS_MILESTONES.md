@@ -1,3 +1,12 @@
+## Exact-head Android regression fixes — 2026-12-28
+
+- On head `db35ec321e07d8d905b5cb560e037c3849e4167b`, Android lint passed, but unit-test compilation failed because `AssistantConversationServiceImplTest.createService` invoked suspend persistence operations from a non-suspending fixture callback. The helper and callback are now suspend-aware; test behavior and production contracts are unchanged.
+- Android instrumentation also exposed a fixture owner token shorter than the repository's documented 32-character minimum. The test now supplies a valid-length token; production lease validation remains strict.
+- The workflow's aggregation step correctly failed because both Android unit and instrumentation validation failed. APK compilation, signature verification, and artifact upload succeeded but do not override those failures.
+- New commits: `fb02b14823b6166904ab3c07d6d13ba3140576fb` (coroutine-aware test fixture), `4df43c80c144b1df761e1b46ecb05d427b061725` (valid lease fixture). Exact-head verification is required before treating these corrections as accepted.
+
+---
+
 ## Saved Assistant citation-location presentation — 2026-12-27
 
 - The saved-answer resolver already retained bounded save-time page and selector metadata, but the citation list did not display those coordinates.
