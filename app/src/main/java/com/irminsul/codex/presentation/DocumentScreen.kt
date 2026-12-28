@@ -273,11 +273,21 @@ fun DocumentScreen(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         citedPassage.sourceSelector?.let { selector ->
+                                            val docxLocation = if (document.mediaType ==
+                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                            ) DocxSourceLocation.parse(selector) else null
                                             Text(
-                                                "Source location · " + selector,
+                                                "Source location · " + (docxLocation?.displayLabel() ?: selector),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
+                                            if (docxLocation != null) {
+                                                Text(
+                                                    "This is an exact DOCX package location. Open the original file to inspect it; Android document providers do not offer a reliable paragraph-level jump.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
                                         }
                                         Text(citedPassage.text, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                         citedPassage.latex?.let { latex -> Text("LaTeX: " + latex, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
@@ -300,7 +310,12 @@ fun DocumentScreen(
                                                     passage.page?.let { "Page $it" },
                                                     passage.semanticRole
                                                 ).joinToString(" · ").ifBlank { "Extracted passage ${passage.ordinal + 1}" } +
-                                                    passage.sourceSelector?.let { " · " + it }.orEmpty(),
+                                                    passage.sourceSelector?.let { selector ->
+                                                        val docxLocation = if (document.mediaType ==
+                                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                                        ) DocxSourceLocation.parse(selector) else null
+                                                        " · " + (docxLocation?.displayLabel() ?: selector)
+                                                    }.orEmpty(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
