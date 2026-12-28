@@ -90,6 +90,33 @@ class VaultNoteRestorationStateTest {
         composeRule.onNodeWithText("different-vault").assertExists()
     }
 
+
+    @Test
+    fun ambiguousDuplicateProviderIdentityFailsClosed() {
+        val restorationTester = StateRestorationTester(composeRule)
+        val duplicate = note.copy(displayName = "Different label.md")
+        restorationTester.setContent {
+            MaterialTheme {
+                val state = rememberVaultNoteRestorationState()
+                Column {
+                    Button(onClick = { state.remember(note, "content://vault/one") }) {
+                        Text("Open note")
+                    }
+                    Text(
+                        state.resolve(
+                            "content://vault/one",
+                            listOf(note, duplicate)
+                        )?.relativePath ?: "ambiguous-identity"
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Open note").performClick()
+        composeRule.waitForIdle()
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("ambiguous-identity").assertExists()
+    }
+
     @Test
     fun clearingIdentityPreventsReopeningAfterUserClosesNote() {
         val restorationTester = StateRestorationTester(composeRule)
