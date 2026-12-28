@@ -257,6 +257,7 @@ class AgentViewModelTest {
         }
         override suspend fun createRun(run: AgentRun) { runs[run.id] = run }
         override suspend fun updateRun(run: AgentRun) { runs[run.id] = run }
+        override suspend fun getRun(runId: String): AgentRun? = runs[runId]
         override suspend fun listRuns(agentId: String?, limit: Int) =
             runs.values.filter { agentId == null || it.agentId == agentId }.sortedByDescending { it.createdAtEpochMillis }.take(limit)
         override suspend fun createStep(step: AgentExecutionStep) { steps[step.id] = step }
