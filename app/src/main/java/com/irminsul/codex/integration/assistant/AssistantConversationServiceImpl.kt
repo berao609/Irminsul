@@ -1256,6 +1256,7 @@ class AssistantConversationServiceImpl(
             preview: AssistantToolDispatchResult
         ) -> AssistantToolConfirmation,
         executionRunId: String?,
+        initialExecutionLease: AgentRunLease? = null,
         onExecutionLeaseAcquired: ((AgentRunLease) -> Unit)? = null
     ): AssistantConversationResult {
         // Side-effecting capability and MCP adapters are exposed only when this turn
@@ -1427,6 +1428,7 @@ class AssistantConversationServiceImpl(
                     actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
                     maxToolCalls = if (registrations.isEmpty()) 0 else MAX_TOOL_CALLS,
                     executionRunId = executionRunId,
+                    initialExecutionLease = initialExecutionLease,
                     onExecutionLeaseAcquired = onExecutionLeaseAcquired
                 ),
                 onTextDelta = onTextDelta,
