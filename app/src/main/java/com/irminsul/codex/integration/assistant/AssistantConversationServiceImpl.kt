@@ -646,11 +646,27 @@ class AssistantConversationServiceImpl(
                 ) && it.id !in ACTIVE_CHAT_RUN_IDS }
                 .forEach { candidate ->
                     if (candidate.status == AgentRunStatus.QUEUED) {
-                        repository.updateRun(candidate.copy(
-                            status = AgentRunStatus.INTERRUPTED,
-                            result = "Assistant chat was interrupted before execution began.",
-                            finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
-                        ))
+                        val queuedLease = ownership.claimRunOwnership(
+                            candidate.id,
+                            UUID.randomUUID().toString().replace("-", ""),
+                            now,
+                            CHAT_RUN_LEASE_DURATION_MILLIS
+                        ) ?: return@forEach
+                        try {
+                            val interrupted = candidate.copy(
+                                status = AgentRunStatus.INTERRUPTED,
+                                result = "Assistant chat was interrupted before execution began.",
+                                finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
+                            )
+                            check(ownership.updateRunOwned(interrupted, queuedLease, now)) {
+                                "The queued run lost ownership before interruption could be persisted."
+                            }
+                        } finally {
+                            ownership.releaseRunOwnership(
+                                queuedLease,
+                                clock.millis().coerceAtLeast(queuedLease.heartbeatAtEpochMillis)
+                            )
+                        }
                         return@forEach
                     }
                     val steps = executionJournal!!.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
