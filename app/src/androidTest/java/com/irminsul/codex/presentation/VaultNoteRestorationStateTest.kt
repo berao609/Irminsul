@@ -15,6 +15,7 @@ import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
+import com.irminsul.codex.presentation.viewmodel.VaultProviderStatus
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -226,3 +227,4 @@ class VaultNoteRestorationStateTest {
             file.copy(displayName = newName, relativePath = newName)
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
     }
+}
