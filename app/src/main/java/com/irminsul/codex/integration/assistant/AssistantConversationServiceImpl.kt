@@ -127,6 +127,8 @@ class AssistantConversationServiceImpl(
     private val selectedDocumentIds: () -> Set<String> = { emptySet() }
 ) : AssistantConversationService {
 
+    private data class OwnedChatRun(val run: AgentRun, val lease: AgentRunLease)
+
     override suspend fun send(
         messages: List<AssistantConversationMessage>,
         includeRelevantLocalMemory: Boolean
@@ -472,8 +474,8 @@ class AssistantConversationServiceImpl(
                 return AssistantConversationResult.Failure("A durable Assistant chat run could not be started.")
             }
         } else null
-        val effectiveExecutionRunId = executionRunId ?: ownedChatRun?.id
-        var acquiredExecutionLease: AgentRunLease? = null
+        val effectiveExecutionRunId = executionRunId ?: ownedChatRun?.run?.id
+        var acquiredExecutionLease: AgentRunLease? = ownedChatRun?.lease
 
         return try {
             val transport = transportFactory.create(
@@ -559,21 +561,24 @@ class AssistantConversationServiceImpl(
                     }
                 },
                 executionRunId = effectiveExecutionRunId,
+                initialExecutionLease = ownedChatRun?.lease,
                 onExecutionLeaseAcquired = { acquiredExecutionLease = it }
             ).let { rawResult ->
                 val result = validateCitationMarkers(rawResult, context)
-                val lifecycleRun = ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) }
+                val lifecycleRun = ownedChatRun?.run ?: executionRunId?.let { executionJournal?.getRun(it) }
                 lifecycleRun?.let { finishChatRun(it, result, lease = acquiredExecutionLease) }
                 result
             }
         } catch (cancelled: CancellationException) {
             runCatching {
                 withContext(NonCancellable) {
-                    (ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
+                    (ownedChatRun?.run ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
                         val journal = executionJournal
                         val ownership = journal as? AgentRunOwnershipRepository
                         val now = clock.millis().coerceAtLeast(0)
-                        val lease = ownership?.claimRunOwnership(
+                        val lease = acquiredExecutionLease?.takeIf {
+                            ownership?.isCurrentRunOwner(it, now) == true
+                        } ?: ownership?.claimRunOwnership(
                             run.id,
                             UUID.randomUUID().toString().replace("-", ""),
                             now,
@@ -607,7 +612,9 @@ class AssistantConversationServiceImpl(
                 val journal = executionJournal
                 val ownership = journal as? AgentRunOwnershipRepository
                 val now = clock.millis().coerceAtLeast(0)
-                val lease = ownership?.claimRunOwnership(
+                val lease = acquiredExecutionLease?.takeIf {
+                    ownership?.isCurrentRunOwner(it, now) == true
+                } ?: ownership?.claimRunOwnership(
                     run.id, UUID.randomUUID().toString().replace("-", ""),
                     now, CHAT_RUN_LEASE_DURATION_MILLIS
                 )
@@ -629,13 +636,15 @@ class AssistantConversationServiceImpl(
         }
     }
 
-    private suspend fun startChatRun(prompt: String): AgentRun? {
+    private suspend fun startChatRun(prompt: String): OwnedChatRun? {
         val repository = agentRepository ?: return null
-        if (executionJournal == null) return null
+        val journal = executionJournal ?: return null
+        // A durable chat run cannot be published as RUNNING until this process owns
+        // the fencing lease. Without the ownership contract, keep the turn tool-free.
+        val ownership = journal as? AgentRunOwnershipRepository ?: return null
         val now = clock.millis().coerceAtLeast(0)
         // A RUNNING chat run not owned by this live service instance survived an
         // earlier process/session. Reconcile its steps before admitting a new turn.
-        val ownership = executionJournal as? AgentRunOwnershipRepository
         if (ownership != null) {
             val expiredLeaseRunIds = ownership.listExpiredRunOwnership(
                 now, AgentRunOwnershipRepository.MAX_PAGE_SIZE
@@ -670,7 +679,7 @@ class AssistantConversationServiceImpl(
                         }
                         return@forEach
                     }
-                    val steps = executionJournal!!.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                    val steps = journal.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
                     val needsRecovery = candidate.status == AgentRunStatus.RUNNING || steps.any {
                         it.status in setOf(
                             com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
@@ -688,7 +697,7 @@ class AssistantConversationServiceImpl(
                     ) ?: return@forEach
                     var leaseToRelease = lease
                     try {
-                        leaseToRelease = executionJournal!!.recoverInterruptedStepsOwned(candidate.id, lease, now)
+                        leaseToRelease = journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         val finalizationNow = clock.millis().coerceAtLeast(now)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
@@ -750,28 +759,40 @@ class AssistantConversationServiceImpl(
             ACTIVE_CHAT_RUN_IDS.remove(queued.id)
             throw error
         }
+        val lease = try {
+            ownership.claimRunOwnership(
+                queued.id,
+                UUID.randomUUID().toString().replace("-", ""),
+                clock.millis().coerceAtLeast(now),
+                CHAT_RUN_LEASE_DURATION_MILLIS
+            ) ?: error("The newly created Assistant run could not acquire its ownership lease.")
+        } catch (cancelled: CancellationException) {
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
+            throw cancelled
+        } catch (error: Exception) {
+            ACTIVE_CHAT_RUN_IDS.remove(queued.id)
+            throw error
+        }
         val running = queued.copy(
             status = AgentRunStatus.RUNNING,
             startedAtEpochMillis = maxOf(now, clock.millis())
         )
         try {
-            repository.updateRun(running)
+            check(ownership.updateRunOwned(running, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))) {
+                "The Assistant chat run lost its lease before entering RUNNING."
+            }
         } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
+            }
             ACTIVE_CHAT_RUN_IDS.remove(queued.id)
             throw cancelled
         } catch (error: Exception) {
-            val failedAt = maxOf(clock.millis(), running.startedAtEpochMillis ?: now) + 1
-            runCatching {
-                repository.updateRun(queued.copy(
-                    status = AgentRunStatus.FAILED,
-                    result = "The Assistant chat run could not enter the running state.",
-                    finishedAtEpochMillis = failedAt
-                ))
-            }
+            ownership.releaseRunOwnership(lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
             ACTIVE_CHAT_RUN_IDS.remove(queued.id)
             throw error
         }
-        return running
+        return OwnedChatRun(running, lease)
     }
 
     private suspend fun finishChatRun(
