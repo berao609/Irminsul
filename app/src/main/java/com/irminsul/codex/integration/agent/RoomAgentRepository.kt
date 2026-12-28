@@ -93,8 +93,11 @@ class RoomAgentRepository(
         require(run.id == lease.runId && nowEpochMillis >= lease.heartbeatAtEpochMillis)
         val currentRecord = dao.getRun(run.id) ?: return@withContext false
         val current = cipher.decryptRun(currentRecord)
-        check(current.status == com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING) {
-            "Only a running run can be finalized by its current execution owner."
+        check(current.status in setOf(
+            com.irminsul.codex.domain.agent.AgentRunStatus.QUEUED,
+            com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING
+        )) {
+            "Only a queued or running run can be finalized by its current execution owner."
         }
         AgentRunTransition.validate(current, run)
         check(run.status in com.irminsul.codex.domain.agent.AgentRunStatus.TERMINAL)
@@ -253,6 +256,7 @@ class RoomAgentRepository(
         validateLeaseRequest(ownerToken, nowEpochMillis, leaseDurationMillis)
         val run = dao.getRun(runId) ?: return@withContext null
         if (run.status !in setOf(
+                com.irminsul.codex.domain.agent.AgentRunStatus.QUEUED.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.FAILED.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.INTERRUPTED.name,
