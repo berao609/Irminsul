@@ -92,7 +92,7 @@ class AssistantRecoveredExecutionCoordinator(
         if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) {
             return blocked("The saved tool arguments are not in canonical form.")
         }
-        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety) ||
+        if (!dispatcher.isRecoveryHandlerCompatible(step) ||
             step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
         ) return blocked("The current tool handler no longer matches the persisted local-idempotency guarantee.")
 
@@ -151,7 +151,7 @@ class AssistantRecoveredExecutionCoordinator(
             )
         }
 
-        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
+        if (!dispatcher.isRecoveryHandlerCompatible(step)) {
             cancel(awaiting, lease)
             return blocked("The tool capability changed while approval was pending.")
         }
@@ -182,7 +182,7 @@ class AssistantRecoveredExecutionCoordinator(
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
-        if (!dispatcher.isRecoveryHandlerCompatible(step.toolName, step.retrySafety)) {
+        if (!dispatcher.isRecoveryHandlerCompatible(step)) {
             cancel(approved, lease)
             return blocked("The tool capability changed before dispatch.")
         }
