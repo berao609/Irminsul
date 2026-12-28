@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -66,10 +67,11 @@ fun DocumentScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<DocumentRecord?>(null) }
-    var previewDocumentId by remember { mutableStateOf<String?>(null) }
+    val previewState = rememberDocumentPreviewState()
+    var previewDocumentId by previewState.previewDocumentId
     var unavailableInitialMessage by remember { mutableStateOf<String?>(null) }
     var openOriginalError by remember { mutableStateOf<String?>(null) }
-    var highlightedPassageOrdinal by remember { mutableStateOf<Int?>(null) }
+    var highlightedPassageOrdinal by previewState.highlightedPassageOrdinal
     LaunchedEffect(initialDocumentId, initialPassageOrdinal) {
         val requestedId = initialDocumentId ?: return@LaunchedEffect
         viewModel.refresh()
