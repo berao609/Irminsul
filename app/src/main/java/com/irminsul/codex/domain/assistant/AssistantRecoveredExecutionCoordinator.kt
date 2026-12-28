@@ -378,6 +378,14 @@ class AssistantRecoveredExecutionCoordinator(
                 if (!providerIdentityMatches(step)) {
                     return blocked("The provider configuration or credential generation changed during adapter reconciliation; its observation was not accepted.")
                 }
+                // Reconciliation can wait on a remote provider. Re-check authorization after
+                // that wait and before persisting/accepting its observation so a revoked grant
+                // cannot authorize a late receipt or terminal checkpoint transition.
+                when (val authorization = authorizer.authorize()) {
+                    is AssistantExecutionAuthorization.Blocked ->
+                        return blocked("Authorization changed during adapter reconciliation: ${authorization.reason}. The observation was not accepted.")
+                    AssistantExecutionAuthorization.Allowed -> Unit
+                }
                 check(observed.adapterId == adapterId && observed.adapterVersion == adapterVersion) {
                     "Adapter identity or version changed during reconciliation."
                 }
