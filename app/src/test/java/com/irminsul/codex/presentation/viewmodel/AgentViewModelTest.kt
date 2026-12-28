@@ -50,6 +50,35 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun orphanQueuedRunIsRecoveredOnlyThroughOwnerBoundFinalization() = runTest {
+        val repository = FakeAgentRepository()
+        val agent = AgentProfile(
+            id = "agent-queued-recovery",
+            name = "Queued recovery",
+            role = "Researcher",
+            instructions = "Recover only under a current owner lease.",
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 100L
+        )
+        repository.createAgent(agent)
+        repository.createRun(
+            AgentRun(
+                id = "queued-run-recovery",
+                agentId = agent.id,
+                prompt = "A queued task from the previous process.",
+                status = AgentRunStatus.QUEUED,
+                createdAtEpochMillis = 200L
+            )
+        )
+
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+
+        assertEquals(AgentRunStatus.INTERRUPTED, viewModel.uiState.value.runs.single().status)
+        assertEquals(1, repository.ownedRunUpdateCount)
+    }
+
+    @Test
     fun runUsesConfiguredAssistantWithoutAttachingLocalMemoryAndPersistsResult() = runTest {
         val repository = FakeAgentRepository()
         var capturedPrompt = ""
@@ -216,6 +245,7 @@ class AgentViewModelTest {
         private val steps = linkedMapOf<String, AgentExecutionStep>()
         private val leases = linkedMapOf<String, AgentRunLease>()
         private val generations = linkedMapOf<String, Long>()
+        var ownedRunUpdateCount = 0
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun updateAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -250,7 +280,14 @@ class AgentViewModelTest {
         override suspend fun claimRunOwnership(
             runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
         ): AgentRunLease? {
-            if (runs[runId]?.status != AgentRunStatus.RUNNING) return null
+            if (runs[runId]?.status !in setOf(
+                    AgentRunStatus.QUEUED,
+                    AgentRunStatus.RUNNING,
+                    AgentRunStatus.FAILED,
+                    AgentRunStatus.INTERRUPTED,
+                    AgentRunStatus.LEASE_EXPIRED
+                )
+            ) return null
             if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
             val generation = (generations[runId] ?: 0L) + 1
             generations[runId] = generation
@@ -275,6 +312,7 @@ class AgentViewModelTest {
         }
         override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            ownedRunUpdateCount++
             updateRun(run)
             releaseTerminalRunOwnership(run.id, nowEpochMillis)
             return true
