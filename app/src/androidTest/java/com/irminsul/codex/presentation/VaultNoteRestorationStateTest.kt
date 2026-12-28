@@ -9,8 +9,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.irminsul.codex.domain.vault.VaultFile
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 
@@ -30,7 +28,6 @@ class VaultNoteRestorationStateTest {
     @Test
     fun restoresOnlyExactNoteIdentityForTheSameVault() {
         val restorationTester = StateRestorationTester(composeRule)
-        var resolvedPath = "not-restored"
 
         restorationTester.setContent {
             MaterialTheme {
@@ -59,13 +56,8 @@ class VaultNoteRestorationStateTest {
         composeRule.waitForIdle()
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            resolvedPath = restorationTester.javaClass.name // keep the assertion below on the UI-observed text
-        }
-
         composeRule.onNodeWithText(note.relativePath).assertExists()
         composeRule.onNodeWithText("wrong-vault").assertExists()
-        assertEquals("Assistant/Saved answer.md", note.relativePath)
     }
 
     @Test
