@@ -9,6 +9,7 @@ import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.model.StructuredData
 import java.time.Clock
+import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -340,8 +341,16 @@ class AssistantAgentOrchestrator(
 
                         val executionIdentity = checkpoint?.let { step ->
                             AssistantToolExecutionIdentity(
-                                step.runId, step.id, step.toolCallId, step.idempotencyKey,
-                                step.resourceIdentitySha256
+                                runId = step.runId,
+                                stepId = step.id,
+                                callId = step.toolCallId,
+                                idempotencyKey = step.idempotencyKey,
+                                resourceIdentitySha256 = step.resourceIdentitySha256,
+                                argumentsSha256 = MessageDigest.getInstance("SHA-256")
+                                    .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
+                                    .joinToString("") { "%02x".format(it) },
+                                providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+                                credentialGenerationReference = step.credentialGenerationReference
                             ) { beforeImage ->
                                 executionJournal!!.recordMutationBeforeImageOwned(
                                     step.id, beforeImage, clock.millis().coerceAtLeast(0), executionLease!!,
