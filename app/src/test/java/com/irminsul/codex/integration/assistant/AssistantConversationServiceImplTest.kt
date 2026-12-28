@@ -1219,7 +1219,13 @@ class AssistantConversationServiceImplTest {
             runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
         ): AgentRunLease? {
             val run = getRun(runId) ?: return null
-            if (run.status != AgentRunStatus.RUNNING) return null
+            if (run.status !in setOf(
+                    AgentRunStatus.RUNNING,
+                    AgentRunStatus.FAILED,
+                    AgentRunStatus.INTERRUPTED,
+                    AgentRunStatus.LEASE_EXPIRED
+                )
+            ) return null
             if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
             val generation = (generations[runId] ?: 0L) + 1
             generations[runId] = generation
