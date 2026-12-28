@@ -517,6 +517,20 @@ class IrminsulCapabilityToolRegistry(
                 val request = TaskStatusUndoRequest(
                     original.idempotencyKey, identity.idempotencyKey, before.updatedAtEpochMillis, expectedPost, restore
                 )
+                suspend fun verifyUndoPostcondition(): AssistantToolExecutionOutcome? {
+                    val observed = try {
+                        repository.getTask(taskId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return AssistantToolExecutionOutcome.OutcomeUnknown(
+                            "The undo operation returned, but its canonical postcondition could not be read. Do not repeat it with a new execution key."
+                        )
+                    }
+                    return if (observed == restore) null else AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The undo operation returned, but the canonical task does not match the expected restored state. Its outcome remains uncertain."
+                    )
+                }
                 val existingUndo = try {
                     repository.checkTaskStatusUndoReceipt(request)
                 } catch (cancelled: CancellationException) {
@@ -525,11 +539,14 @@ class IrminsulCapabilityToolRegistry(
                     return AssistantToolExecutionOutcome.Failure("The undo receipt could not be verified; the task was not changed.")
                 }
                 when (existingUndo) {
-                    TaskStatusUndoResult.ALREADY_APPLIED -> return success(
-                        "This undo operation was already applied; no further change was made.",
-                        "task_id" to text(taskId), "status" to text(restore.status.name),
-                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
-                    )
+                    TaskStatusUndoResult.ALREADY_APPLIED -> {
+                        verifyUndoPostcondition()?.let { return it }
+                        return success(
+                            "This undo operation was already applied and its canonical result was independently verified.",
+                            "task_id" to text(taskId), "status" to text(restore.status.name),
+                            "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
+                        )
+                    }
                     TaskStatusUndoResult.CONFLICT -> return AssistantToolExecutionOutcome.Failure(
                         "The undo idempotency key is already bound to a different request."
                     )
@@ -577,16 +594,14 @@ class IrminsulCapabilityToolRegistry(
                 }
 
                 return when (repository.undoTaskStatusMutation(request)) {
-                    TaskStatusUndoResult.APPLIED -> success(
-                        "Restored the task's pre-mutation state. The task revision was advanced.",
-                        "task_id" to text(taskId), "status" to text(restore.status.name),
-                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
-                    )
-                    TaskStatusUndoResult.ALREADY_APPLIED -> success(
-                        "This undo operation was already applied; no further change was made.",
-                        "task_id" to text(taskId), "status" to text(restore.status.name),
-                        "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
-                    )
+                    TaskStatusUndoResult.APPLIED, TaskStatusUndoResult.ALREADY_APPLIED -> {
+                        verifyUndoPostcondition()?.let { return it }
+                        success(
+                            "Restored the task's pre-mutation state and independently verified the canonical result.",
+                            "task_id" to text(taskId), "status" to text(restore.status.name),
+                            "updated_at_epoch_ms" to StructuredData.NumberValue(restore.updatedAtEpochMillis.toString())
+                        )
+                    }
                     TaskStatusUndoResult.CONFLICT -> AssistantToolExecutionOutcome.Failure(
                         "The task or undo receipt changed. No restore was applied."
                     )
