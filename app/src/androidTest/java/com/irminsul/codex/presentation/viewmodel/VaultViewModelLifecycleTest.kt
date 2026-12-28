@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.assistant.SavedAnswerCitationStatus
 import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentPassage
 import com.irminsul.codex.domain.document.DocumentRepository
 import com.irminsul.codex.domain.document.DocumentSearchResult
 import com.irminsul.codex.domain.vault.VaultAttachment
@@ -27,6 +28,118 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class VaultViewModelLifecycleTest {
+    @Test
+    fun savedAnswerReopensThroughVaultViewModelWithExactSourceSnapshotAndLocation() {
+        val noteFile = VaultFile("saved-answer", "Saved answer.md", "Saved answer.md", 512L, 3L, false)
+        val sourceRevision = "a".repeat(64)
+        val source = DocumentRecord(
+            id = "doc-1",
+            title = "Imported calculus.pdf",
+            mediaType = "application/pdf",
+            sourceUri = "content://documents/calculus",
+            importedAtEpochMillis = 1L,
+            originalByteCount = 1024,
+            passages = listOf(
+                DocumentPassage(
+                    ordinal = 0,
+                    text = "The derivative is 2x.",
+                    page = 3,
+                    sourceSelector = "page[3]/block[2]"
+                )
+            ),
+            extractionState = "COMPLETE",
+            extractionHandler = "pdf-selectable-text",
+            extractionVersion = "2",
+            sourceRevision = sourceRevision
+        )
+        val savedNote = """---
+type: assistant-generated-answer
+source_revision_status: captured-at-save-only-not-answer-generation
+source_citations:
+  - document_id: "doc-1"
+    passage_ordinal: 0
+    source_revision_at_save: "$sourceRevision"
+    source_page_at_save: 3
+    source_selector_at_save: "page[3]/block[2]"
+---
+
+# Saved answer
+
+The derivative result is [source:verified:document:doc-1:passage:0].
+"""
+        val documents = object : DocumentRepository {
+            override suspend fun save(document: DocumentRecord) = Unit
+            override suspend fun get(id: String): DocumentRecord? = source.takeIf { it.id == id }
+            override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(source).take(limit)
+            override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+            override suspend fun delete(id: String) = Unit
+        }
+        val vault = object : VaultRepository {
+            override suspend fun currentVault() =
+                VaultLocation("content://vault/saved-answer", "Saved answers", true, false)
+            override suspend fun selectVault(treeUri: String) = Unit
+            override suspend fun clearVault() = Unit
+            override suspend fun listMarkdownFiles(): List<VaultFile> = listOf(noteFile)
+            override suspend fun listFolders(): List<VaultFolder> = emptyList()
+            override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+            override suspend fun readMarkdown(file: VaultFile): VaultNote {
+                check(file.documentId == noteFile.documentId)
+                return VaultNote(noteFile, savedNote, "b".repeat(64))
+            }
+            override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote =
+                error("Saved-answer fixture is read-only.")
+            override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile =
+                error("Saved-answer fixture is read-only.")
+            override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile =
+                error("Saved-answer fixture is read-only.")
+            override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) =
+                error("Saved-answer fixture is read-only.")
+        }
+        val store = ViewModelStore()
+        lateinit var viewModel: VaultViewModel
+
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel = VaultViewModel(vault, documentRepository = documents)
+                store.put("vault-saved-answer-reopen", viewModel)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        !it.isLoading && !it.isRefreshing &&
+                            it.providerStatus == VaultProviderStatus.AVAILABLE &&
+                            it.files.any { file -> file.documentId == noteFile.documentId }
+                    }
+                }
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                viewModel.openNote(noteFile)
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    viewModel.uiState.first {
+                        it.selectedNote?.file?.documentId == noteFile.documentId &&
+                            it.savedAnswerCitations.size == 1
+                    }
+                }
+            }
+
+            val citation = viewModel.uiState.value.savedAnswerCitations.single()
+            assertEquals("doc-1", citation.documentId)
+            assertEquals("Imported calculus.pdf", citation.documentTitle)
+            assertEquals(SavedAnswerCitationStatus.SOURCE_REVISION_MATCHES_SAVE_SNAPSHOT, citation.status)
+            assertEquals(sourceRevision, citation.sourceRevisionAtSave)
+            assertEquals(sourceRevision, citation.currentSourceRevision)
+            assertEquals(3, citation.pageAtSave)
+            assertEquals("page[3]/block[2]", citation.selectorAtSave)
+            assertEquals(savedNote, viewModel.uiState.value.selectedNote?.content)
+        } finally {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                store.clear()
+            }
+        }
+    }
+
     @Test
     fun openingAnotherNoteCancelsPreviousCitationResolutionAndPreventsStalePublish() {
         val first = VaultFile("note-a", "answer-a.md", "answer-a.md", 96L, 1L, false)
