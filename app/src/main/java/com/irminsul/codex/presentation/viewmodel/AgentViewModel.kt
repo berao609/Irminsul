@@ -261,46 +261,57 @@ class AgentViewModel(
                     confirmationProvider = ::awaitToolConfirmation
                 )
                 val finishedAt = System.currentTimeMillis()
-                val currentRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
+                val journal = repository as? AgentExecutionJournal
+                    ?: error("The durable agent execution journal is unavailable.")
+                val persistedRun = journal.getRun(run.id)
                     ?: error("The durable agent run disappeared before finalization.")
-                val terminal = when (result) {
+                val requestedTerminal = when (result) {
                     is AssistantConversationResult.Success -> {
                         val answer = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
                             .lastOrNull()?.text?.take(AgentRun.MAX_RESULT_CHARS)
                         if (answer.isNullOrBlank()) {
-                            currentRun.copy(status = AgentRunStatus.FAILED,
-                                result = "The provider returned no complete text response.",
-                                startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
-                                finishedAtEpochMillis = finishedAt)
-                        } else currentRun.copy(status = AgentRunStatus.COMPLETED,
-                            result = answer,
-                            startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
-                            finishedAtEpochMillis = finishedAt)
+                            AgentRunStatus.FAILED to "The provider returned no complete text response."
+                        } else {
+                            AgentRunStatus.COMPLETED to answer
+                        }
                     }
-                    is AssistantConversationResult.Failure -> currentRun.copy(
-                        status = AgentRunStatus.FAILED,
-                        result = result.message.take(AgentRun.MAX_RESULT_CHARS),
-                        startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
-                        finishedAtEpochMillis = finishedAt
-                    )
+                    is AssistantConversationResult.Failure ->
+                        AgentRunStatus.FAILED to result.message.take(AgentRun.MAX_RESULT_CHARS)
                 }
-                val persistedRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
-                if (persistedRun == null || persistedRun.status !in AgentRunStatus.TERMINAL) {
+                var finalStatus = persistedRun.status
+                if (persistedRun.status !in AgentRunStatus.TERMINAL) {
                     val ownership = repository as? AgentRunOwnershipRepository
                         ?: error("Owner-fenced run finalization is unavailable; the terminal update was not written.")
                     val lease = ownership.claimRunOwnership(
                         run.id, UUID.randomUUID().toString().replace("-", ""), finishedAt, 60_000L
                     ) ?: error("The run is still owned by another worker.")
                     try {
+                        var ownedRun = persistedRun
+                        if (ownedRun.status == AgentRunStatus.QUEUED) {
+                            ownedRun = ownedRun.copy(
+                                status = AgentRunStatus.RUNNING,
+                                startedAtEpochMillis = maxOf(finishedAt, ownedRun.createdAtEpochMillis)
+                            )
+                            check(ownership.updateRunOwned(ownedRun, lease, finishedAt)) {
+                                "The run lost ownership before entering RUNNING."
+                            }
+                        }
+                        val terminal = ownedRun.copy(
+                            status = requestedTerminal.first,
+                            result = requestedTerminal.second,
+                            startedAtEpochMillis = ownedRun.startedAtEpochMillis ?: finishedAt,
+                            finishedAtEpochMillis = finishedAt
+                        )
                         check(ownership.updateRunOwned(terminal, lease, finishedAt)) {
                             "The run lost ownership before terminal state could be committed."
                         }
+                        finalStatus = terminal.status
                     } finally {
                         ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                     }
                 }
                 _uiState.update {
-                    it.copy(message = if (terminal.status == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
+                    it.copy(message = if (finalStatus == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
