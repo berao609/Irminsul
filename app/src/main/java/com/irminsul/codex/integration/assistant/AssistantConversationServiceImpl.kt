@@ -879,17 +879,10 @@ class AssistantConversationServiceImpl(
                 result = summary,
                 finishedAtEpochMillis = finishedAt
             )
-            if (ownedLease != null) {
-                check(ownership?.updateRunOwned(
-                    terminalRun, ownedLease!!, clock.millis().coerceAtLeast(ownedLease!!.heartbeatAtEpochMillis)
-                ) == true) {
-                    "The run lost its execution lease before terminal state could be committed."
-                }
-            } else {
-                check(executionJournal == null) {
-                    "Run finalization requires the persisted execution lease."
-                }
-                repository.updateRun(terminalRun)
+            check(ownedLease != null && ownership?.updateRunOwned(
+                terminalRun, ownedLease!!, clock.millis().coerceAtLeast(ownedLease!!.heartbeatAtEpochMillis)
+            ) == true) {
+                "Run finalization requires the persisted execution lease; an unowned terminal write was rejected."
             }
         } finally {
             ACTIVE_CHAT_RUN_IDS.remove(run.id)
