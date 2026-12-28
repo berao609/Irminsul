@@ -85,7 +85,8 @@ class AgentViewModel(
                     if (candidate.status == AgentRunStatus.QUEUED) {
                         // A queued run may belong to another process. Never terminalize it
                         // through the unowned repository API during startup recovery.
-                        val queuedLease = ownership?.claimRunOwnership(
+                        val runOwnership = ownership ?: return@forEach
+                        val queuedLease = runOwnership.claimRunOwnership(
                             candidate.id,
                             UUID.randomUUID().toString().replace("-", ""),
                             now,
@@ -97,11 +98,11 @@ class AgentViewModel(
                                 result = "This run was interrupted before execution began.",
                                 finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
                             )
-                            check(ownership.updateRunOwned(interrupted, queuedLease, now)) {
+                            check(runOwnership.updateRunOwned(interrupted, queuedLease, now)) {
                                 "The queued run lost ownership before interruption could be persisted."
                             }
                         } finally {
-                            ownership.releaseRunOwnership(
+                            runOwnership.releaseRunOwnership(
                                 queuedLease,
                                 System.currentTimeMillis().coerceAtLeast(queuedLease.heartbeatAtEpochMillis)
                             )
