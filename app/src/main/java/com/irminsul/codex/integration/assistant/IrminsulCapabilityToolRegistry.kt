@@ -84,16 +84,6 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
-            override val effectAdapterId = "irminsul.project.task.undo_status"
-            override val effectAdapterVersion = "2"
-            override val effectAdapterId = "irminsul.project.task.update_status"
-            override val effectAdapterVersion = "2"
-            override val effectAdapterId = "irminsul.project.task.create"
-            override val effectAdapterVersion = "2"
-            override val effectAdapterId = "irminsul.project.create"
-            override val effectAdapterVersion = "2"
-            override val effectAdapterId = "irminsul.knowledge.entity.propose"
-            override val effectAdapterVersion = "2"
             override val effectAdapterId = "irminsul.memory.capture"
             override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
@@ -155,6 +145,8 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.knowledge.entity.propose"
+            override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Add a proposed ${string(arguments, "type")} entity: ${string(arguments, "name")}" + (optionalString(arguments, "description")?.let { " — $it" } ?: "")
 
@@ -257,6 +249,8 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.project.create"
+            override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create project '${string(arguments, "name")}'" +
                     (optionalString(arguments, "description")?.let { " — $it" } ?: "")
@@ -310,6 +304,8 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.project.task.create"
+            override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Create task '${string(arguments, "title")}' in project ${string(arguments, "project_id")}."
 
@@ -372,6 +368,8 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.project.task.update_status"
+            override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Change task ${string(arguments, "task_id")} to ${string(arguments, "status")}."
 
@@ -464,6 +462,8 @@ class IrminsulCapabilityToolRegistry(
         ),
         handler = object : BaseHandler(), AssistantDurableAsyncToolHandler {
             override val retrySafety = com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.project.task.undo_status"
+            override val effectAdapterVersion = "2"
             override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
                 "Undo the recorded status change for task ${string(arguments, "task_id")}."
 
