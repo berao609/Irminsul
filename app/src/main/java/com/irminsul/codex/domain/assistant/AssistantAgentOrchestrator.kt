@@ -29,8 +29,10 @@ data class AssistantAgentRequest(
         canExecuteActions = false
     ),
     val maxToolCalls: Int = AssistantTransportRequest.DEFAULT_MAX_TOOL_CALLS,
-    /** Existing RUNNING AgentRun to which tool checkpoints should be attached. */
+    /** Existing QUEUED or RUNNING AgentRun to which tool checkpoints should be attached. */
     val executionRunId: String? = null,
+    /** Optional lease claimed by the lifecycle owner before handing off this run. */
+    val initialExecutionLease: AgentRunLease? = null,
     /** Lets the lifecycle owner finalize the run under the exact lease acquired here. */
     val onExecutionLeaseAcquired: ((AgentRunLease) -> Unit)? = null
 ) {
@@ -41,6 +43,9 @@ data class AssistantAgentRequest(
         }
         require(executionRunId == null || executionRunId.isNotBlank()) {
             "Execution run ID must not be blank."
+        }
+        require(initialExecutionLease == null || initialExecutionLease.runId == executionRunId) {
+            "The initial execution lease must belong to the supplied run."
         }
         require(maxToolCalls in 0..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
@@ -124,16 +129,29 @@ class AssistantAgentOrchestrator(
         } else null
         val executionLease: AgentRunLease? = if (executionRunId != null) {
             val now = clock.millis().coerceAtLeast(0)
-            ownershipRepository!!.claimRunOwnership(
-                executionRunId,
-                UUID.randomUUID().toString().replace("-", "").padEnd(32, '0'),
-                now,
-                EXECUTION_LEASE_DURATION_MILLIS
-            ) ?: return AssistantAgentOutcome.ProtocolFailed(
-                "Another worker owns this run or the run is not eligible for execution.",
-                conversation = request.history,
-                executedToolCalls = 0
-            )
+            val suppliedLease = request.initialExecutionLease
+            if (suppliedLease != null) {
+                if (ownershipRepository!!.isCurrentRunOwner(suppliedLease, now)) {
+                    suppliedLease
+                } else {
+                    return AssistantAgentOutcome.ProtocolFailed(
+                        "The lifecycle owner's execution lease is no longer current; tool execution was blocked.",
+                        conversation = request.history,
+                        executedToolCalls = 0
+                    )
+                }
+            } else {
+                ownershipRepository!!.claimRunOwnership(
+                    executionRunId,
+                    UUID.randomUUID().toString().replace("-", "").padEnd(32, '0'),
+                    now,
+                    EXECUTION_LEASE_DURATION_MILLIS
+                ) ?: return AssistantAgentOutcome.ProtocolFailed(
+                    "Another worker owns this run or the run is not eligible for execution.",
+                    conversation = request.history,
+                    executedToolCalls = 0
+                )
+            }
         } else null
         val heartbeatJob = if (executionLease != null) {
             CoroutineScope(currentCoroutineContext()).launch {
