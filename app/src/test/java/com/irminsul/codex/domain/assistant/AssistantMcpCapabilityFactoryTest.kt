@@ -184,6 +184,70 @@ class AssistantMcpCapabilityFactoryTest {
     }
 
     @Test
+    fun serverEnforcedIdempotencyUsesSameKeyAndRequiresStableResourceIdentity() = runBlocking {
+        var durableCalls = 0
+        var receivedIdentity: AssistantToolExecutionIdentity? = null
+        val durableInvoker = object : AssistantMcpDurableToolInvoker {
+            override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_ENFORCED_IDEMPOTENCY_KEY
+            override val adapterId = "mcp.test-idempotency"
+            override val adapterVersion = "idempotency-v1"
+            override fun resourceIdentity(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = "example-server:record-7:credential-generation-1"
+            override suspend fun callTool(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = AssistantMcpToolResult(emptyList())
+            override suspend fun callToolDurably(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantMcpToolResult {
+                durableCalls++
+                receivedIdentity = identity
+                return AssistantMcpToolResult(listOf("committed under stable key"))
+            }
+            override suspend fun reconcileToolCall(
+                serverId: String,
+                toolName: String,
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+            ) = AssistantMcpEffectReconciliation.Unknown
+        }
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
+        )
+        val dispatcher = AssistantToolDispatcher(AssistantCapabilityRegistry(
+            listOf(manifest),
+            listOf(AssistantCapabilityGrant(
+                manifest.id, manifest.version,
+                setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+            ))
+        ))
+        val call = AssistantToolCall(
+            "call-idempotent-mcp",
+            "mcp.example-server.lookup",
+            objectValue("query" to StructuredData.StringValue("hello"))
+        )
+        val identity = durableIdentity(call.callId, "example-server:record-7:credential-generation-1")
+        val result = dispatcher.dispatchAsync(
+            call,
+            AssistantToolExecutionPolicy(canExecuteActions = true),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            identity
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals(AgentExecutionRetrySafety.LOCAL_IDEMPOTENT, dispatcher.retrySafety(call.toolId))
+        assertEquals(1, durableCalls)
+        assertEquals(identity.idempotencyKey, receivedIdentity?.idempotencyKey)
+        assertEquals(identity.resourceIdentitySha256, receivedIdentity?.resourceIdentitySha256)
+    }
+
+    @Test
     fun queryableMcpReceiptCanResolveAnUncertainCallWithoutReplayingIt() = runBlocking {
         val durableInvoker = object : AssistantMcpDurableToolInvoker {
             override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
