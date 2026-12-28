@@ -100,9 +100,10 @@ class MarkdownMathBlockParserTest {
         val tick = 96.toChar()
         val source = "Use " + tick + "\\(x\\)" + tick + " then \\(y^2\\)."
         val blocks = MarkdownMathBlockParser.parse(source)
-        assertEquals(2, blocks.size)
+        assertEquals(3, blocks.size)
         assertEquals("Use " + tick + "\\(x\\)" + tick + " then ", (blocks[0] as MarkdownMathBlock.Markdown).source)
         assertEquals("y^2", (blocks[1] as MarkdownMathBlock.Math).latex)
         assertFalse((blocks[1] as MarkdownMathBlock.Math).displayMode)
+        assertEquals(".", (blocks[2] as MarkdownMathBlock.Markdown).source)
     }
 }
