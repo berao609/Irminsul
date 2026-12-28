@@ -1012,9 +1012,8 @@ class AssistantConversationServiceImpl(
                     displayName = configuration.displayName,
                     version = version,
                     remoteTools = remoteTools,
-                    invoker = com.irminsul.codex.domain.assistant.AssistantMcpToolInvoker(
-                        transport::callTool
-                    )
+                    invoker = (transport as? com.irminsul.codex.domain.assistant.AssistantMcpDurableToolInvoker)
+                        ?: com.irminsul.codex.domain.assistant.AssistantMcpToolInvoker(transport::callTool)
                 )
                 val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
                     .tools().definitions().mapTo(mutableSetOf()) { it.id }
