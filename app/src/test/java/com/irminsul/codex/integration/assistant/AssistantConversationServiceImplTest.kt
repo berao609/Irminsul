@@ -1385,7 +1385,14 @@ class AssistantConversationServiceImplTest {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
             ownedRunUpdateCount++
             runs.updateRun(run)
-            releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            if (run.status in setOf(
+                    AgentRunStatus.COMPLETED,
+                    AgentRunStatus.FAILED,
+                    AgentRunStatus.CANCELLED,
+                    AgentRunStatus.INTERRUPTED,
+                    AgentRunStatus.LEASE_EXPIRED
+                )
+            ) releaseTerminalRunOwnership(run.id, nowEpochMillis)
             return true
         }
         override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
