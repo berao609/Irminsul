@@ -282,19 +282,16 @@ class AgentViewModel(
                 val persistedRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
                 if (persistedRun == null || persistedRun.status !in AgentRunStatus.TERMINAL) {
                     val ownership = repository as? AgentRunOwnershipRepository
-                    if (ownership != null) {
-                        val lease = ownership.claimRunOwnership(
-                            run.id, UUID.randomUUID().toString().replace("-", ""), finishedAt, 60_000L
-                        ) ?: error("The run is still owned by another worker.")
-                        try {
-                            check(ownership.updateRunOwned(terminal, lease, finishedAt)) {
-                                "The run lost ownership before terminal state could be committed."
-                            }
-                        } finally {
-                            ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
+                        ?: error("Owner-fenced run finalization is unavailable; the terminal update was not written.")
+                    val lease = ownership.claimRunOwnership(
+                        run.id, UUID.randomUUID().toString().replace("-", ""), finishedAt, 60_000L
+                    ) ?: error("The run is still owned by another worker.")
+                    try {
+                        check(ownership.updateRunOwned(terminal, lease, finishedAt)) {
+                            "The run lost ownership before terminal state could be committed."
                         }
-                    } else {
-                        repository.updateRun(terminal)
+                    } finally {
+                        ownership.releaseRunOwnership(lease, System.currentTimeMillis().coerceAtLeast(finishedAt))
                     }
                 }
                 _uiState.update {
