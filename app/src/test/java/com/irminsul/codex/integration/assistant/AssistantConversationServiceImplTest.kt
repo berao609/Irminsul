@@ -289,7 +289,7 @@ class AssistantConversationServiceImplTest {
                 repository.updateRun(running)
                 val owner = journal.claimRunOwnership(
                     running.id,
-                    "recovery-seed-owner",
+                    "recovery-seed-owner-token-000000",
                     3L,
                     60_000L
                 ) ?: error("Could not claim the seeded run.")
@@ -383,7 +383,12 @@ class AssistantConversationServiceImplTest {
         assertEquals(
             "The orphan queued run must be finalized through the fenced ownership repository.",
             1,
-            journal.ownedRunUpdateCount
+            journal.ownedRunUpdateCountsByRun[orphanId]
+        )
+        assertEquals(
+            "The current chat must still use owner-fenced RUNNING and terminal transitions.",
+            2,
+            journal.ownedRunUpdateCount - 1
         )
     }
 
@@ -1339,6 +1344,7 @@ class AssistantConversationServiceImplTest {
         private val leases = linkedMapOf<String, AgentRunLease>()
         private val generations = linkedMapOf<String, Long>()
         var ownedRunUpdateCount = 0
+        val ownedRunUpdateCountsByRun = linkedMapOf<String, Int>()
         override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
             check(isCurrentRunOwner(lease, nowEpochMillis))
             createStep(step)
@@ -1384,6 +1390,7 @@ class AssistantConversationServiceImplTest {
         override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
             ownedRunUpdateCount++
+            ownedRunUpdateCountsByRun[run.id] = (ownedRunUpdateCountsByRun[run.id] ?: 0) + 1
             runs.updateRun(run)
             if (run.status in setOf(
                     AgentRunStatus.COMPLETED,
