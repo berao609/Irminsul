@@ -608,7 +608,7 @@ class AssistantConversationServiceImpl(
             throw cancelled
         } catch (_: Exception) {
             val failure = AssistantConversationResult.Failure("The assistant could not complete this request.")
-            (ownedChatRun ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
+            (ownedChatRun?.run ?: executionRunId?.let { executionJournal?.getRun(it) })?.let { run ->
                 val journal = executionJournal
                 val ownership = journal as? AgentRunOwnershipRepository
                 val now = clock.millis().coerceAtLeast(0)
