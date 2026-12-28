@@ -32,6 +32,7 @@ import com.irminsul.codex.domain.assistant.AssistantCapabilityTool
 import com.irminsul.codex.domain.assistant.AssistantMcpCapabilityFactory
 import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
 import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
