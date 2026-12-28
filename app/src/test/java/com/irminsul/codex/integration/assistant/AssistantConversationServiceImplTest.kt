@@ -1187,7 +1187,7 @@ class AssistantConversationServiceImplTest {
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 
-    private fun createService(
+    private suspend fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         knowledgeGraphRepository: KnowledgeGraphRepository? = null,
         retrievalService: RetrievalService? = null,
@@ -1196,7 +1196,7 @@ class AssistantConversationServiceImplTest {
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
         provideDurableExecution: Boolean = true,
         selectedDocumentIds: () -> Set<String> = { emptySet() },
-        onPersistenceCreated: (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
+        onPersistenceCreated: suspend (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
