@@ -3864,3 +3864,13 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Updated the legacy fixture to register those two existing production migrations. No schema, production migration, data, or test assertion was weakened.
 - Fix commit: `c419e47870018f7b4136e1a5d4670c226038c96b`. Exact-head CI has been requested by the branch push; no result is claimed until GitHub reports runs for this SHA.
 - The failure correction does not change Priority 1 Library-to-Assistant scope or the PR merge freeze.
+
+
+## DOCX citation-location clarity — implementation slice (2026-12-28)
+
+- Added strict parsing for the extractor's canonical DOCX package selectors. The Library now labels main-document paragraphs, table/row/cell coordinates, equations, footnotes, endnotes, headers, and footers in readable form.
+- The exact package selector remains visible as structured location metadata. The UI states that Android document providers do not offer a reliable paragraph-level deep link; users can open the original DOCX and inspect the displayed coordinates.
+- Malformed, non-canonical, zero-indexed, and unsupported selectors are not interpreted as valid locations. Unrecognized selectors remain available as raw provenance text.
+- Added unit tests for paragraph, table-cell, equation, package-part, and malformed-selector cases.
+- Commit: `c0796dd2b2f3f63a1834f3ff39ceaf8ed6a20fe5`. Exact-head Build Debug APK, Backend Service, Rust Backend, and CodeQL are pending. This is source-location clarity, not original-viewer deep-link acceptance.
+- Still open: actual DOCX viewer integration or provider-specific deep linking, saved-answer reopening through the full UI, process-restart acceptance, and physical Android/SAF qualification.
