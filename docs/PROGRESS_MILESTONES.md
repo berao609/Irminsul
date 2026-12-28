@@ -3969,3 +3969,8 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added regressions for task-update postcondition mismatch, post-write read failure, and stale canonical state after an undo commit. Existing successful CAS/undo paths remain asserted.
 - These are repository-level closed-loop regressions; they do not replace physical-provider qualification.
 - Commits: `9ae5763116860b0d148feaace5b0593cd9fd7e95`, `7da50713d3031778723bf4cdca6c77ecdc805a55`, `d093d1c02b5073d817c9640530b452f32dd55705`, `efcfa8d72537b863b025d339d7a0e55deaed3076`.
+
+
+- Extended closed-loop verification to stable-ID local creates (candidate memory, proposed graph entity, project, and project task). The shared idempotency helper now always reads back the canonical record after a normal write or an ambiguous write exception, compares its operation identity, and distinguishes verified success, identity conflict, and `OUTCOME_UNKNOWN`. A missing/unreadable post-write record can no longer be reported as success.
+- Added a regression where task creation commits but the canonical readback is missing; the tool reports `OUTCOME_UNKNOWN` while retaining the original idempotency identity.
+- Commits: `292f4eb2e06badf51547c1fa06fa1e3c73979f2c`, `dedc00136e451cb50f985927d66a79f98546c193`.
