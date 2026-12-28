@@ -97,22 +97,43 @@ class RoomAgentRepository(
             com.irminsul.codex.domain.agent.AgentRunStatus.QUEUED,
             com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING
         )) {
-            "Only a queued or running run can be finalized by its current execution owner."
+            "Only a queued or running run can be advanced by its current execution owner."
         }
         AgentRunTransition.validate(current, run)
-        check(run.status in com.irminsul.codex.domain.agent.AgentRunStatus.TERMINAL)
-        dao.finalizeRunIfStatusOwned(
-            currentRecord.id,
-            currentRecord.status,
-            currentRecord.encryptedPayload,
-            run.status.name,
-            run.finishedAtEpochMillis,
-            cipher.encryptRun(run),
-            lease.ownerToken.sha256Hex(),
-            lease.fencingGeneration,
-            nowEpochMillis,
-            lease.heartbeatAtEpochMillis
-        ) == 1
+        val encryptedPayload = cipher.encryptRun(run)
+        val ownerTokenHash = lease.ownerToken.sha256Hex()
+        if (run.status in com.irminsul.codex.domain.agent.AgentRunStatus.TERMINAL) {
+            dao.finalizeRunIfStatusOwned(
+                currentRecord.id,
+                currentRecord.status,
+                currentRecord.encryptedPayload,
+                run.status.name,
+                run.finishedAtEpochMillis,
+                encryptedPayload,
+                ownerTokenHash,
+                lease.fencingGeneration,
+                nowEpochMillis,
+                lease.heartbeatAtEpochMillis
+            ) == 1
+        } else {
+            check(current.status == com.irminsul.codex.domain.agent.AgentRunStatus.QUEUED &&
+                run.status == com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING
+            ) {
+                "The only nonterminal owner-fenced run transition is QUEUED to RUNNING."
+            }
+            dao.updateRunIfStatusOwned(
+                currentRecord.id,
+                currentRecord.status,
+                currentRecord.encryptedPayload,
+                run.status.name,
+                run.finishedAtEpochMillis,
+                encryptedPayload,
+                ownerTokenHash,
+                lease.fencingGeneration,
+                nowEpochMillis,
+                lease.heartbeatAtEpochMillis
+            ) == 1
+        }
     }
 
     override suspend fun listRuns(agentId: String?, limit: Int): List<AgentRun> = withContext(ioDispatcher) {
