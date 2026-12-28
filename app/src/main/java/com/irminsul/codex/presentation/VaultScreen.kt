@@ -138,7 +138,7 @@ fun VaultScreen(
     }
     val streamedNote = state.streamedNote
     if (streamedNote != null) {
-        BackHandler { viewModel.closeNote() }
+        BackHandler { closeVaultNote() }
         LazyColumn(
             modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
@@ -216,7 +216,7 @@ fun VaultScreen(
             when {
                 isEditing && draft != note.content -> showDiscardDialog = true
                 isEditing -> isEditing = false
-                else -> viewModel.closeNote()
+                else -> closeVaultNote()
             }
         }
         Column(
@@ -229,7 +229,7 @@ fun VaultScreen(
                         closeAfterDiscard = true
                         showDiscardDialog = true
                     } else {
-                        viewModel.closeNote()
+                        closeVaultNote()
                     }
                 }) { Text("Back to vault") }
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)) {
@@ -352,7 +352,7 @@ fun VaultScreen(
             text = { Text("Your edits have not been saved. Discard them and leave the editor?") },
             confirmButton = { TextButton(onClick = {
                 showDiscardDialog = false; draft = note.content; isEditing = false; showSource = false
-                if (closeAfterDiscard) viewModel.closeNote()
+                if (closeAfterDiscard) closeVaultNote()
                 closeAfterDiscard = false
             }) { Text("Discard changes") } },
             dismissButton = { TextButton(onClick = { showDiscardDialog = false }) { Text("Keep editing") } }
