@@ -17,6 +17,12 @@ import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantTransportFactory
+import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
+import com.irminsul.codex.domain.assistant.AssistantMcpRemoteTool
+import com.irminsul.codex.domain.assistant.AssistantMcpToolResult
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
@@ -136,6 +142,74 @@ class AssistantConversationServiceImplTest {
 
         assertEquals(listOf(true, false), toolAvailability)
         assertEquals(2, grants.loadCount)
+    }
+
+    @Test
+    fun disablingMcpServerAfterToolDiscoveryBlocksThePendingCall() = runTest {
+        val configuration = AssistantMcpServerConfiguration.create(
+            serverId = "research",
+            displayName = "Research",
+            endpoint = "https://mcp.example.com/v1",
+            enabled = true
+        )
+        val servers = FakeMcpServerRepository(configuration)
+        val mcpTransport = FakeMcpTransport()
+        val grants = FakeCapabilityGrantRepository(
+            AssistantCapabilityGrant(
+                capabilityId = "mcp.research",
+                manifestVersion = "1",
+                permissions = setOf(
+                    AssistantCapabilityPermission.NETWORK_ACCESS,
+                    AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+                )
+            )
+        )
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "mcp-disabled-call",
+            toolId = "mcp.research.update_record",
+            arguments = StructuredData.ObjectValue(emptyMap())
+        )
+        var round = 0
+        val service = createService(
+            capabilityGrantRepository = grants,
+            mcpServerRepository = servers,
+            mcpServerTransport = mcpTransport
+        ) { request ->
+            round++
+            if (round == 1) {
+                assertTrue(request.tools.any { it.id == call.toolId })
+                servers.configuration = configuration.copy(enabled = false)
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val result = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, result.outcome.status)
+                assertEquals(0, mcpTransport.calls)
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Update the remote record")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = false
+        ) { proposed, _ ->
+            assertEquals(call, proposed)
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                call.callId, call.arguments
+            )
+        }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, mcpTransport.calls)
     }
 
     @Test
@@ -1194,6 +1268,8 @@ class AssistantConversationServiceImplTest {
         projectRepository: ProjectRepository? = null,
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
+        mcpServerRepository: AssistantMcpServerRepository? = null,
+        mcpServerTransport: AssistantMcpServerTransport? = null,
         provideDurableExecution: Boolean = true,
         selectedDocumentIds: () -> Set<String> = { emptySet() },
         onPersistenceCreated: suspend (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
@@ -1220,6 +1296,8 @@ class AssistantConversationServiceImplTest {
             projectRepository = projectRepository,
             enableSharedCapabilityTools = enableSharedCapabilityTools,
             capabilityGrantRepository = capabilityGrantRepository,
+            mcpServerRepository = mcpServerRepository,
+            mcpServerTransport = mcpServerTransport,
             executionJournal = executionJournal.takeIf { provideDurableExecution },
             agentRepository = agentRepository.takeIf { provideDurableExecution },
             selectedDocumentIds = selectedDocumentIds
@@ -1345,6 +1423,48 @@ class AssistantConversationServiceImplTest {
             AssistantCapabilityPermission.LOCAL_WRITE
         )
     )
+
+    private class FakeMcpServerRepository(
+        var configuration: AssistantMcpServerConfiguration
+    ) : AssistantMcpServerRepository {
+        override suspend fun list() = listOf(configuration)
+        override suspend fun save(configuration: AssistantMcpServerConfiguration) {
+            this.configuration = configuration
+        }
+        override suspend fun delete(serverId: String) {
+            if (configuration.serverId == serverId) {
+                configuration = configuration.copy(enabled = false)
+            }
+        }
+    }
+
+    private class FakeMcpTransport : AssistantMcpServerTransport {
+        var calls = 0
+        override suspend fun connect(configuration: AssistantMcpServerConfiguration) =
+            AssistantMcpConnectionResult.Connected
+        override suspend fun disconnect(serverId: String) = Unit
+        override suspend fun listTools(serverId: String) = listOf(
+            AssistantMcpRemoteTool(
+                name = "update_record",
+                description = "Update a remote record.",
+                inputSchema = StructuredData.ObjectValue(
+                    mapOf(
+                        "type" to StructuredData.StringValue("object"),
+                        "properties" to StructuredData.ObjectValue(emptyMap()),
+                        "additionalProperties" to StructuredData.BooleanValue(false)
+                    )
+                )
+            )
+        )
+        override suspend fun callTool(
+            serverId: String,
+            toolName: String,
+            arguments: StructuredData.ObjectValue
+        ): AssistantMcpToolResult {
+            calls++
+            return AssistantMcpToolResult(listOf("unexpected"))
+        }
+    }
 
     private class FakeCapabilityGrantRepository(
         var grant: AssistantCapabilityGrant? = null
