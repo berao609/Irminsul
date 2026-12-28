@@ -266,6 +266,54 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun orphanQueuedChatRunIsInterruptedUnderAnOwnerFencedLease() = runTest {
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var journal: FakeAgentExecutionJournal
+        val orphanId = "orphan-queued-chat-run"
+        val service = createService(
+            onPersistenceCreated = { repository, executionJournal ->
+                agentRepository = repository
+                journal = executionJournal
+                repository.createAgent(
+                    AgentProfile(
+                        id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                        name = "Assistant Chat",
+                        role = "System-owned lifecycle",
+                        instructions = "Records durable chat runs.",
+                        createdAtEpochMillis = 1L,
+                        updatedAtEpochMillis = 1L
+                    )
+                )
+                repository.createRun(
+                    AgentRun(
+                        id = orphanId,
+                        agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                        prompt = "This queued run survived process interruption.",
+                        status = AgentRunStatus.QUEUED,
+                        createdAtEpochMillis = 2L
+                    )
+                )
+            }
+        ) { _ -> success() }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Start a new chat turn.")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val orphan = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID)
+            .single { it.id == orphanId }
+        assertEquals(AgentRunStatus.INTERRUPTED, orphan.status)
+        assertTrue(orphan.result.orEmpty().contains("interrupted before execution began"))
+        assertEquals(
+            "The orphan queued run must be finalized through the fenced ownership repository.",
+            1,
+            journal.ownedRunUpdateCount
+        )
+    }
+
+    @Test
     fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
         lateinit var agentRepository: FakeAgentRepository
         lateinit var journal: FakeAgentExecutionJournal
