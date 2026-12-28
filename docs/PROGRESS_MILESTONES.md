@@ -3885,3 +3885,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added a Compose state-restoration instrumentation test for a selected document/passage pair and the empty initial state.
 - Commit: `7f9216a115a9770c6457060598fe433bd1e87c3b`. Exact-head Android and CodeQL verification is pending.
 - This covers saved-instance-state restoration in the Compose test harness. It does not prove an actual OS process-kill/relaunch on physical hardware. Full physical process recreation, SAF/provider continuity, and original DOCX viewer deep-linking remain open.
+
+
+## Android instrumentation compile correction and saved-answer reopen journey — 2026-12-28
+
+- Exact-head Build Debug APK on `4032ffaa74baf40b6ffd06e2d075971f3f030e3f` passed Android Lint and unit tests but failed before instrumentation execution because `VaultNoteEditingJourneyTest` used `assertTrue` without importing it. Kotlin also reported a cascading generic type-inference error at the test function boundary.
+- Added the missing JUnit assertion import. No assertion, test condition, production behavior, or workflow gate was removed or weakened.
+- Follow-up Library workflow coverage now opens a persisted Assistant-generated Markdown answer through the production `VaultViewModel.openNote` path, resolves the exact imported document and passage, and checks the save-time/current revision match plus page and selector provenance.
+- Commits: `1ce4473b84dc1d93293900e3d032cd8061f83075` (compile correction) and `0fa9f7978db9d14e59ecd58ade2ee077af7401a6` (saved-answer reopen regression).
+- Exact-head Android, CodeQL, Backend Service, and Rust Backend verification for the latest code is pending. The earlier failing instrumentation run is not counted as a pass. Physical process-kill, SAF/provider, and live model/provider acceptance remain outstanding.
