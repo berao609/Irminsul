@@ -305,6 +305,120 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
 
     @Test
+    fun providerIdentityIsRevalidatedImmediatelyBeforeAdapterObservation() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "External result is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var verifierCalls = 0
+        var reconciliationCalls = 0
+        val dispatcher = externalReconciliationDispatcher {
+            reconciliationCalls++
+            AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher,
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) {
+            verifierCalls++
+            verifierCalls == 1
+        }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(2, verifierCalls)
+        assertEquals(0, reconciliationCalls)
+        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun providerIdentityChangeDuringObservationPreventsReceiptAcceptance() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "External result is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var verifierCalls = 0
+        var reconciliationCalls = 0
+        val dispatcher = externalReconciliationDispatcher {
+            reconciliationCalls++
+            AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher,
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) {
+            verifierCalls++
+            verifierCalls < 3
+        }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(3, verifierCalls)
+        assertEquals(1, reconciliationCalls)
+        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun providerIdentityLookupFailureFailsClosedWithoutThrowingOrObserving() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "External result is uncertain.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var reconciliationCalls = 0
+        val dispatcher = externalReconciliationDispatcher {
+            reconciliationCalls++
+            AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher,
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) {
+            throw IllegalStateException("Credential store is unavailable.")
+        }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, reconciliationCalls)
+        assertEquals(null, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun changedAdapterVersionCannotReconcileAnOlderExternalCall() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",
@@ -518,6 +632,43 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(AgentEffectReconciliationOutcome.OUTCOME_UNKNOWN, observations.first().outcome)
         assertEquals(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS, observations.last().outcome)
     }
+
+    private fun externalReconciliationDispatcher(
+        reconcile: suspend (AgentExternalEffectIdentity) -> AgentExternalEffectReconciliationResult
+    ) = AssistantToolDispatcher(
+        AssistantToolRegistry(
+            listOf(
+                AssistantToolRegistration(
+                    AssistantToolDefinition(
+                        id = "test.external",
+                        description = "Read-only external effect reconciliation test tool.",
+                        parameters = emptyList(),
+                        risk = AssistantToolRisk.CONSEQUENTIAL
+                    ),
+                    object : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+                        override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+                        override val effectAdapterId = "test.external.adapter"
+                        override val effectAdapterVersion = "test-adapter-v1"
+                        override val reconciliationAdapterId = "test.external.adapter"
+                        override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                            AssistantToolStateValidation.Valid
+                        override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
+                            "Verify the original external operation."
+                        override fun execute(arguments: StructuredData.ObjectValue) =
+                            AssistantToolExecutionOutcome.OutcomeUnknown("External effect remains uncertain.")
+                        override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                            AssistantToolExecutionOutcome.OutcomeUnknown("External effect remains uncertain.")
+                        override suspend fun executeAsync(
+                            arguments: StructuredData.ObjectValue,
+                            identity: AssistantToolExecutionIdentity
+                        ) = AssistantToolExecutionOutcome.OutcomeUnknown("External effect remains uncertain.")
+                        override suspend fun reconcileExternalEffect(identity: AgentExternalEffectIdentity) =
+                            reconcile(identity)
+                    }
+                )
+            )
+        )
+    )
 
     private fun recoveryStep() = AgentExecutionStep(
         id = "recovered-step",
