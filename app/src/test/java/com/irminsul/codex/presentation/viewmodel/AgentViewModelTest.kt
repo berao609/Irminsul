@@ -101,6 +101,7 @@ class AgentViewModelTest {
         val run = viewModel.uiState.value.runs.single()
         assertEquals(AgentRunStatus.COMPLETED, run.status)
         assertEquals("A verified summary.", run.result)
+        assertEquals("The fallback lifecycle must owner-fence RUNNING and terminal transitions.", 2, repository.ownedRunUpdateCount)
         assertTrue(capturedPrompt.contains("Cite evidence."))
         assertTrue(capturedPrompt.contains("Compare two approaches."))
         assertEquals(false, memoryWasIncluded)
@@ -314,7 +315,9 @@ class AgentViewModelTest {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
             ownedRunUpdateCount++
             updateRun(run)
-            releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            if (run.status in AgentRunStatus.TERMINAL) {
+                releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            }
             return true
         }
         override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
