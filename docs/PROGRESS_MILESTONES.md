@@ -3921,3 +3921,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Provider identity lookup exceptions now become a blocked recovery result; coroutine cancellation still propagates. No adapter observation is attempted when the identity cannot be verified.
 - Added regressions for revocation before adapter dispatch, identity change during observation, and credential-store lookup failure.
 - Implementation commit: `d77a1674e9dd525c10f740f9e82c326fe034fbda`; regression tests: `4f057d41009e48a7e57ec832ff0dfbd9eeba3e14`. Exact-head CI pending.
+
+
+## Owner-fenced recovery of orphan queued Assistant runs — 2026-12-28
+
+- The owner-bound write audit found one unowned production mutation: startup recovery directly changed an orphan `QUEUED` chat run to `INTERRUPTED` through `AgentRepository.updateRun`.
+- Changed queued-run recovery to claim the persisted fencing lease and finalize through `updateRunOwned`. If another process still owns the queued run, this process leaves it untouched.
+- Extended the Room DAO/repository lease admission and renewal predicates to include `QUEUED` runs; terminal finalization accepts only `QUEUED` or `RUNNING` current states and still atomically releases terminal ownership. Step creation and external-effect receipt writes remain restricted to their existing active/recovery states.
+- Added service-level coverage that an orphan queued run is interrupted through the owner-bound repository, plus a real Room instrumentation test proving queued lease claim, fenced terminalization, and lease release.
+- Commits: `4109ded`, `b071167`, `84c6757`, `7f7e2b5`, `296cadf`, `4026641`, `815d01c`, `8166cff`. Exact-head Android and CodeQL verification pending.
