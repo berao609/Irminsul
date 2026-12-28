@@ -3903,3 +3903,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Closing a note or switching vaults clears the saved identity. A healthy provider listing that no longer contains the exact file clears the stale identity rather than rebinding it to a renamed/replacement file. Provider-unavailable state does not silently discard the identity.
 - Added Compose saved-instance-state restoration regressions for same-vault exact reopen identity, different-vault isolation, missing/renamed provider files, and explicit close.
 - This is saved-instance-state restoration coverage, not proof of OS process-kill/relaunch acceptance on a physical Android device. The physical acceptance checkbox remains open.
+
+
+## Recovery-time core capability revocation regression — 2026-12-28
+
+- Added an integration regression that seeds an interrupted, owner-fenced `project.create` checkpoint, starts explicit recovery, revokes the core capability while fresh approval is being collected, and then returns an approval for the exact original call.
+- The recovery dispatch must re-check the current grant at the effect boundary; the project must remain absent and the checkpoint must become FAILED rather than execute under the stale grant snapshot.
+- Updated the test journal's lease fake to permit takeover only for the same terminal run states accepted by the production recovery coordinator (`FAILED`, `INTERRUPTED`, `LEASE_EXPIRED`), while retaining fencing and expiry checks.
+- Existing coordinator coverage still exercises provider authorization revocation at the final dispatch boundary. This new test covers the production service's guarded core-capability wrapper on the recovery path.
+- Commit sequence: `ca9b5a5`, `bfe67b7`, `f251a32`. Exact-head Android unit and instrumentation verification is pending; no test pass is claimed.
