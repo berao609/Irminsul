@@ -40,11 +40,13 @@ class AssistantMcpCapabilityFactoryTest {
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun durableIdentity(resourceIdentity: String = "example-server:lookup:record-7") =
-        AssistantToolExecutionIdentity(
+    private fun durableIdentity(
+        callId: String,
+        resourceIdentity: String = "example-server:lookup:record-7"
+    ) = AssistantToolExecutionIdentity(
             runId = "run-mcp-durable",
             stepId = "step-mcp-durable",
-            callId = "call-mcp-durable",
+            callId = callId,
             idempotencyKey = "key-mcp-durable",
             resourceIdentitySha256 = sha256(resourceIdentity),
             argumentsSha256 = sha256("""{"query":"hello"}"""),
@@ -222,7 +224,7 @@ class AssistantMcpCapabilityFactoryTest {
                 call,
                 AssistantToolExecutionPolicy(canExecuteActions = true),
                 AssistantToolConfirmation.Approved(call.callId, call.arguments),
-                durableIdentity()
+                durableIdentity(call.callId)
             )
         assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
         assertEquals("verified completion",
@@ -418,7 +420,7 @@ class AssistantMcpCapabilityFactoryTest {
                 call,
                 AssistantToolExecutionPolicy(canExecuteActions = true),
                 AssistantToolConfirmation.Approved(call.callId, call.arguments),
-                durableIdentity()
+                durableIdentity(call.callId)
             )
         assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
     }
