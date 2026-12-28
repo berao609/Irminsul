@@ -3934,3 +3934,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 - Follow-up audit found the same queued-run unowned update in `AgentViewModel.refresh`. The workspace now also claims the persisted owner lease before interrupting a queued run and leaves it untouched when owner-fenced recovery is unavailable. Added a ViewModel regression and extended its fake journal to model queued lease takeover.
 - Additional commits: `b113f46`, `9edcaa5`, `305cf1e`. This closes the two identified queued-run startup paths; the broader owner-bound write audit remains in progress.
+
+
+- Removed the remaining `AgentViewModel.runAgent` terminal-state fallback to unowned `AgentRepository.updateRun`. If a repository cannot provide owner-fenced finalization, the terminal update now fails closed rather than bypassing ownership. Commit: `aa94d1faae42b4bfc4a57d355b1acddfb83d30ba`.
