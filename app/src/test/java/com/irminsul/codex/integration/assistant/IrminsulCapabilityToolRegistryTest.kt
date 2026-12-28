@@ -424,6 +424,55 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun taskStatusUndoIsOutcomeUnknownWhenCanonicalRestoreCannotBeVerified() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("undo-verify-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        val before = ProjectTask(
+            id = "undo-verify-task", projectId = project.id, title = "Undo verification",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 1
+        )
+        projects.createTask(before)
+        val post = before.copy(
+            status = ProjectTaskStatus.COMPLETED,
+            completedAtEpochMillis = 10_000,
+            updatedAtEpochMillis = 10_000
+        )
+        assertTrue(projects.updateTaskStatusIdempotently(
+            post, before.updatedAtEpochMillis, before.status, before.completedAtEpochMillis, "undo-verify-original-key"
+        ))
+        val beforeImage = """{"schema":"irminsul.mutation.before-image.v2","run_id":"undo-verify-original-run","step_id":"undo-verify-original-step","call_id":"undo-verify-original-call","idempotency_key":"undo-verify-original-key","resource_type":"project_task","resource_id":"undo-verify-task","resource_revision_epoch_ms":1,"operation":"update_status","before":{"id":"undo-verify-task","project_id":"undo-verify-project","parent_task_id":null,"title":"Undo verification","description":null,"status":"NOT_STARTED","priority":"NORMAL","due_at_epoch_ms":null,"completed_at_epoch_ms":null,"created_at_epoch_ms":1,"updated_at_epoch_ms":1}}"""
+        val originalStep = AgentExecutionStep(
+            id = "undo-verify-original-step", runId = "undo-verify-original-run", sequence = 0,
+            toolCallId = "undo-verify-original-call", idempotencyKey = "undo-verify-original-key",
+            toolName = "project.task.update_status",
+            argumentsJson = """{"expected_updated_at_epoch_ms":1,"status":"COMPLETED","task_id":"undo-verify-task"}""",
+            status = AgentExecutionStepStatus.SUCCEEDED,
+            resultJson = """{"status":"SUCCESS","message":"updated","output":{"status":"COMPLETED","task_id":"undo-verify-task","updated_at_epoch_ms":10000}}""",
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 5, mutationBeforeImageJson = beforeImage
+        )
+        val dispatcher = dispatcher(projects, FakeExecutionJournal(originalStep))
+        val undo = call(
+            "project.task.undo_status",
+            "original_run_id" to text("undo-verify-original-run"),
+            "original_step_id" to text("undo-verify-original-step"),
+            "original_call_id" to text("undo-verify-original-call"),
+            "task_id" to text(before.id)
+        )
+        // Simulate a provider returning stale canonical state after the CAS undo committed.
+        projects.postUndoTaskRead = post
+        val result = dispatcher.dispatchAsync(
+            undo,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(undo.callId, undo.arguments),
+            AssistantToolExecutionIdentity("undo-verify-run", "undo-verify-step", undo.callId, "undo-verify-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(before.copy(updatedAtEpochMillis = 10_001), projects.tasks.getValue(before.id))
+    }
+
+    @Test
     fun taskStatusUndoRejectsInterveningTaskEditWithoutChangingIt() = runTest {
         val projects = FakeProjectRepository()
         val project = Project("undo-conflict-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
@@ -771,6 +820,7 @@ class IrminsulCapabilityToolRegistryTest {
         val mutationEvents = mutableListOf<String>()
         var postMutationTaskRead: ProjectTask? = null
         var failPostMutationTaskRead: Boolean = false
+        var postUndoTaskRead: ProjectTask? = null
         override suspend fun createProject(project: Project) { projects[project.id] = project }
         override suspend fun updateProject(project: Project) { projects[project.id] = project }
         override suspend fun getProject(id: String) = projects[id]
@@ -821,6 +871,9 @@ class IrminsulCapabilityToolRegistryTest {
             return TaskStatusUndoResult.APPLIED
         }
         override suspend fun getTask(id: String): ProjectTask? {
+            if ("task-undo" in mutationEvents) {
+                postUndoTaskRead?.let { return it }
+            }
             if ("task-update" in mutationEvents) {
                 if (failPostMutationTaskRead) error("Simulated canonical read failure after task update.")
                 postMutationTaskRead?.let { return it }
