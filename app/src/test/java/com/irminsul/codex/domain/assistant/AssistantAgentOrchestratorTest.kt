@@ -3,6 +3,9 @@ package com.irminsul.codex.domain.assistant
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunTransition
 import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
 import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
@@ -18,6 +21,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantAgentOrchestratorTest {
+    @Test
+    fun queuedRunTransitionsToRunningUnderLeaseBeforeProviderDispatch() = runTest {
+        val runId = "queued-orchestrator-run"
+        val journal = FakeExecutionJournal().apply {
+            seedRun(
+                AgentRun(
+                    id = runId,
+                    agentId = "test-agent",
+                    prompt = "Run a queued agent.",
+                    status = AgentRunStatus.QUEUED,
+                    createdAtEpochMillis = 100L
+                )
+            )
+        }
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(text = "The queued run started safely."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var leaseAtProvider: AgentRunLease? = null
+        val result = AssistantAgentOrchestrator(
+            transport,
+            AssistantToolDispatcher(AssistantToolRegistry(emptyList())),
+            allowedAuthorizer(),
+            journal,
+            Clock.fixed(Instant.ofEpochMilli(500L), ZoneOffset.UTC)
+        ).run(
+            AssistantAgentRequest(
+                userMessage = "Start the queued agent.",
+                executionRunId = runId,
+                onExecutionLeaseAcquired = { leaseAtProvider = it }
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(AgentRunStatus.RUNNING, journal.getRun(runId)?.status)
+        val lease = requireNotNull(leaseAtProvider)
+        assertTrue("The provider must only be called after the owner-fenced start.", journal.isCurrentRunOwner(lease, 501L))
+    }
+
     @Test
     fun executesRegisteredToolReturnsResultAndRequestsFinalAnswer() = runTest {
         val call = toolCall("call-1")
@@ -599,6 +643,16 @@ class AssistantAgentOrchestratorTest {
 
     private class FakeExecutionJournal : AgentExecutionJournal, AgentRunOwnershipRepository {
         private val steps = linkedMapOf<String, AgentExecutionStep>()
+        private val runs = linkedMapOf<String, AgentRun>()
+        fun seedRun(run: AgentRun) { runs[run.id] = run }
+        override suspend fun getRun(runId: String): AgentRun? = runs[runId] ?: AgentRun(
+            id = runId,
+            agentId = "test-agent",
+            prompt = "Existing test run.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 0L,
+            startedAtEpochMillis = 0L
+        )
         private val leases = linkedMapOf<String, AgentRunLease>()
         private val generations = linkedMapOf<String, Long>()
         override suspend fun createStep(step: AgentExecutionStep) {
@@ -617,6 +671,14 @@ class AssistantAgentOrchestratorTest {
         override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
             check(isCurrentRunOwner(lease, nowEpochMillis))
             updateStep(step)
+        }
+        override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
+            if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            val previous = runs[run.id] ?: getRun(run.id) ?: return false
+            AgentRunTransition.validate(previous, run)
+            runs[run.id] = run
+            if (run.status in AgentRunStatus.TERMINAL) releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            return true
         }
         override suspend fun getStep(id: String) = steps[id]
         override suspend fun listSteps(runId: String, limit: Int) =
