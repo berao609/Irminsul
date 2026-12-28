@@ -35,7 +35,7 @@ class DocxSourceLocationTest {
             requireNotNull(DocxSourceLocation.parse("word/footnotes.xml:p[1]")).displayLabel()
         )
         assertEquals(
-            "Header · 2 · Paragraph 1",
+            "Header 2 · Paragraph 1",
             requireNotNull(DocxSourceLocation.parse("word/header2.xml:p[1]")).displayLabel()
         )
     }
