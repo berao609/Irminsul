@@ -285,6 +285,11 @@ fun DocumentScreen(
                                             )
                                             if (docxLocation != null) {
                                                 Text(
+                                                    "Package selector · " + selector,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                                Text(
                                                     "This is an exact DOCX package location. Open the original file to inspect it; Android document providers do not offer a reliable paragraph-level jump.",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer
