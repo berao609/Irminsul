@@ -568,7 +568,7 @@ class AssistantRecoveredExecutionCoordinator(
 }
 
 /** Strict bounded parser/writer for the canonical JSON subset used by StructuredData. */
-private object RecoveryArgumentsJson {
+internal object RecoveryArgumentsJson {
     fun decodeObject(source: String): StructuredData.ObjectValue {
         require(source.length <= AgentExecutionStep.MAX_PAYLOAD_CHARS)
         val parser = Parser(source)
