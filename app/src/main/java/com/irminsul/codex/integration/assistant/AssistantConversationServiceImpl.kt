@@ -1010,7 +1010,8 @@ class AssistantConversationServiceImpl(
                             tool.registration,
                             capabilityId,
                             version,
-                            tool.requiredPermissions
+                            tool.requiredPermissions,
+                            configuration
                         )
                     }
             } catch (cancelled: CancellationException) {
@@ -1026,7 +1027,8 @@ class AssistantConversationServiceImpl(
         registration: AssistantToolRegistration,
         capabilityId: String,
         manifestVersion: String,
-        requiredPermissions: Set<AssistantCapabilityPermission>
+        requiredPermissions: Set<AssistantCapabilityPermission>,
+        expectedConfiguration: AssistantMcpServerConfiguration
     ): AssistantToolRegistration {
         val delegate = registration.handler as? AssistantAsyncToolHandler
             ?: throw IllegalStateException("MCP tools must use the guarded asynchronous handler.")
@@ -1055,14 +1057,21 @@ class AssistantConversationServiceImpl(
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue): AssistantToolExecutionOutcome {
                 val grants = capabilityGrantRepository
                     ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
-                return when (val admission = grants.withActiveGrant(
-                    capabilityId, manifestVersion, requiredPermissions
-                ) { delegate.executeAsync(arguments) }) {
-                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                val servers = mcpServerRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("The MCP server configuration is unavailable; execution was denied.")
+                return when (val serverAdmission = servers.withActiveConfiguration(expectedConfiguration) {
+                    grants.withActiveGrant(capabilityId, manifestVersion, requiredPermissions) {
+                        delegate.executeAsync(arguments)
+                    }
+                }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
+                        when (val grantAdmission = serverAdmission.value) {
+                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> grantAdmission.value
+                            com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                                AssistantToolExecutionOutcome.Failure("The MCP capability permission is no longer active. Re-enable it before retrying.")
+                        }
                     com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
-                        AssistantToolExecutionOutcome.Failure(
-                            "The MCP capability permission is no longer active. Re-enable it before retrying."
-                        )
+                        AssistantToolExecutionOutcome.Failure("The MCP server was removed, disabled, or changed; execution was denied.")
                 }
             }
 
@@ -1071,14 +1080,21 @@ class AssistantConversationServiceImpl(
                     ?: return AssistantToolExecutionOutcome.Failure("Capability grants are unavailable; execution was denied.")
                 val durable = delegate as? AssistantDurableAsyncToolHandler
                     ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
-                return when (val admission = grants.withActiveGrant(
-                    capabilityId, manifestVersion, requiredPermissions
-                ) { durable.executeAsync(arguments, identity) }) {
-                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                val servers = mcpServerRepository
+                    ?: return AssistantToolExecutionOutcome.Failure("The MCP server configuration is unavailable; execution was denied.")
+                return when (val serverAdmission = servers.withActiveConfiguration(expectedConfiguration) {
+                    grants.withActiveGrant(capabilityId, manifestVersion, requiredPermissions) {
+                        durable.executeAsync(arguments, identity)
+                    }
+                }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
+                        when (val grantAdmission = serverAdmission.value) {
+                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> grantAdmission.value
+                            com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                                AssistantToolExecutionOutcome.Failure("The MCP capability permission is no longer active. Re-enable it before retrying.")
+                        }
                     com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
-                        AssistantToolExecutionOutcome.Failure(
-                            "The MCP capability permission is no longer active. Re-enable it before retrying."
-                        )
+                        AssistantToolExecutionOutcome.Failure("The MCP server was removed, disabled, or changed; execution was denied.")
                 }
             }
 
@@ -1093,27 +1109,26 @@ class AssistantConversationServiceImpl(
                     ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
                         clock.millis().coerceAtLeast(0), "Current capability authorization is unavailable."
                     )
-                val servers = try {
-                    mcpServerRepository?.list().orEmpty()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
-                        clock.millis().coerceAtLeast(0), "The current MCP server configuration could not be verified."
+                val servers = mcpServerRepository
+                    ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                        clock.millis().coerceAtLeast(0), "The current MCP server configuration is unavailable."
                     )
-                }
-                if (servers.none { it.serverId == capabilityId.removePrefix("mcp.") && it.enabled }) {
-                    return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
-                        clock.millis().coerceAtLeast(0), "The original MCP server is no longer enabled."
-                    )
-                }
-                return when (val admission = grants.withActiveGrant(
-                    capabilityId, manifestVersion, requiredPermissions
-                ) { reconciler.reconcileExternalEffect(identity) }) {
-                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> admission.value
+                return when (val serverAdmission = servers.withActiveConfiguration(expectedConfiguration) {
+                    grants.withActiveGrant(capabilityId, manifestVersion, requiredPermissions) {
+                        reconciler.reconcileExternalEffect(identity)
+                    }
+                }) {
+                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
+                        when (val grantAdmission = serverAdmission.value) {
+                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted -> grantAdmission.value
+                            com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
+                                com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                                    clock.millis().coerceAtLeast(0), "The current MCP capability grant no longer authorizes reconciliation."
+                                )
+                        }
                     com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied ->
-                        com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
-                            clock.millis().coerceAtLeast(0), "The current MCP capability grant no longer authorizes reconciliation."
+                        com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+                            clock.millis().coerceAtLeast(0), "The original MCP server was removed, disabled, or changed."
                         )
                 }
             }
