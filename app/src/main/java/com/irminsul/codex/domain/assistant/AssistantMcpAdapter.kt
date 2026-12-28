@@ -2,6 +2,7 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
 import java.util.Locale
+import java.security.MessageDigest
 
 /** Metadata received from an MCP server. Treat every field as untrusted input. */
 data class AssistantMcpRemoteTool(
@@ -362,8 +363,15 @@ private class McpRemoteToolHandler(
         val durableInvoker = durableInvoker
             ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
         if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.NONE ||
-            !hasValidAdapterIdentity(durableInvoker) ||
-            identity.resourceIdentitySha256 == null
+            !hasValidAdapterIdentity(durableInvoker)
+        ) return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        val canonicalArguments = RecoveryArgumentsJson.encode(arguments)
+        val currentArgumentsHash = sha256Hex(canonicalArguments)
+        val currentResourceIdentity = effectResourceIdentity(arguments)
+            ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        val currentResourceHash = sha256Hex(currentResourceIdentity)
+        if (identity.argumentsSha256 != currentArgumentsHash ||
+            identity.resourceIdentitySha256 != currentResourceHash
         ) return AssistantToolExecutionOutcome.DurableExecutionUnsupported
         val result = try {
             kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
@@ -424,6 +432,11 @@ private class McpRemoteToolHandler(
             AssistantMcpEffectReconciliation.Unknown
         }
     }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private fun toExternalEffectIdentity(
         invoker: AssistantMcpDurableToolInvoker,
