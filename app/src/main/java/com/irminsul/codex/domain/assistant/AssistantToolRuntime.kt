@@ -304,11 +304,23 @@ class AssistantToolDispatcher(
         if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED ||
             step.effectAdapterId.isNullOrBlank()) return null
         val handler = registry.find(step.toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
+        val arguments = try {
+            RecoveryArgumentsJson.decodeObject(step.argumentsJson)
+        } catch (_: Exception) {
+            return null
+        }
+        if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) return null
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
         val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
         val adapterVersion = durableHandler.effectAdapterVersion?.takeIf(String::isNotBlank) ?: return null
+        val currentResourceIdentity = durableHandler.effectResourceIdentity(arguments)
+            ?.takeIf { it.isNotBlank() && it.length <= 4_096 } ?: return null
+        val currentResourceHash = MessageDigest.getInstance("SHA-256")
+            .digest(currentResourceIdentity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        if (currentResourceHash != step.resourceIdentitySha256) return null
         if (durableHandler.effectAdapterId != step.effectAdapterId ||
             handler.reconciliationAdapterId != step.effectAdapterId ||
             step.effectAdapterVersion != adapterVersion) return null
