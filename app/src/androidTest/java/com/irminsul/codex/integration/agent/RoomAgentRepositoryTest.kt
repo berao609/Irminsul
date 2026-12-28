@@ -99,7 +99,7 @@ class RoomAgentRepositoryTest {
         val lease = requireNotNull(
             repository.claimRunOwnership(
                 runId = queued.id,
-                ownerToken = "queued-recovery-owner-token",
+                ownerToken = "queued-recovery-owner-token-with-valid-length",
                 nowEpochMillis = 300L,
                 leaseDurationMillis = 60_000L
             )
