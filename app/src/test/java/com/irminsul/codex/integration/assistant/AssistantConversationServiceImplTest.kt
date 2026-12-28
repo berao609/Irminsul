@@ -4,6 +4,7 @@ import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRepository
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentRunTransition
 import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentRunLease
@@ -186,6 +187,83 @@ class AssistantConversationServiceImplTest {
 
         assertTrue(result is AssistantConversationResult.Success)
         assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
+    fun recoveredCoreMutationIsDeniedWhenGrantIsRevokedDuringFreshApproval() = runTest {
+        val projects = RecordingProjectRepository()
+        val grants = FakeCapabilityGrantRepository(coreGrant())
+        lateinit var seededJournal: FakeAgentExecutionJournal
+        val stepId = "recovery-revocation-step"
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = grants,
+            onPersistenceCreated = { repository, journal ->
+                seededJournal = journal
+                val queued = AgentRun(
+                    id = "recovery-revocation-run",
+                    agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                    prompt = "Recover the interrupted project creation.",
+                    status = AgentRunStatus.QUEUED,
+                    createdAtEpochMillis = 1L
+                )
+                repository.createRun(queued)
+                val running = queued.copy(
+                    status = AgentRunStatus.RUNNING,
+                    startedAtEpochMillis = 2L
+                )
+                repository.updateRun(running)
+                val owner = journal.claimRunOwnership(
+                    running.id,
+                    "recovery-seed-owner",
+                    3L,
+                    60_000L
+                ) ?: error("Could not claim the seeded run.")
+                journal.createStepOwned(
+                    AgentExecutionStep(
+                        id = stepId,
+                        runId = running.id,
+                        sequence = 0,
+                        toolCallId = "recovery-revoked-call",
+                        idempotencyKey = "recovery-revoked-key",
+                        toolName = "project.create",
+                        argumentsJson = """{"name":"Must remain absent"}""",
+                        status = AgentExecutionStepStatus.RECOVERY_PENDING,
+                        failureReason = "The original process stopped before its local write was confirmed.",
+                        retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+                        createdAtEpochMillis = 3L,
+                        updatedAtEpochMillis = 3L
+                    ),
+                    owner,
+                    3L
+                )
+                check(journal.releaseRunOwnership(owner, 4L))
+                repository.updateRun(
+                    running.copy(
+                        status = AgentRunStatus.INTERRUPTED,
+                        result = "The original execution was interrupted.",
+                        finishedAtEpochMillis = 5L
+                    )
+                )
+            }
+        ) { _ -> success() }
+
+        val result = service.resumeRecoveredStep(stepId) { call, _ ->
+            grants.revoke("builtin.irminsul-core")
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                call.callId,
+                call.arguments
+            )
+        }
+
+        assertEquals(
+            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.FAILED,
+            result.status
+        )
+        assertTrue("A revoked grant must prevent the recovered project mutation.", projects.projects.isEmpty())
+        assertEquals(AgentExecutionStepStatus.FAILED, seededJournal.listSteps("recovery-revocation-run").single().status)
+        assertTrue(result.message.contains("permission is no longer active"))
     }
 
     @Test
