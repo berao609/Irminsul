@@ -3955,3 +3955,8 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added a regression that revokes authorization specifically at the post-observation boundary and asserts no receipt or terminal confirmation is committed.
 - This is domain-level race coverage; it does not replace physical-device or real-provider qualification.
 - Commits: `d3cb0551954d4d7875efa9c06e04c13880d85933`, `567b36667b0ec1fef9fb694e2f795c613072d7c9`.
+
+
+- Tightened the second boundary as well: authorization is checked again immediately before an observation receipt (new or previously persisted) can advance an `OUTCOME_UNKNOWN` checkpoint. If authorization is revoked after receipt persistence, the receipt remains durable but the checkpoint stays unknown; after authorization is restored, the same receipt can be accepted without repeating the adapter observation.
+- Added a second adversarial regression for revocation between receipt persistence and checkpoint confirmation, including authorized receipt reuse with no second adapter call.
+- Follow-up commits: `a9f45d83d3ae863311fdbe146195ce82711b0428`, `4e1c3b336ba9f9e6e8005cc57e1aa510d97079c9`, `e42c9be783636f1ae58ade71c576d5e244549cce`.
