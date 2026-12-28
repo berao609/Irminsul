@@ -84,6 +84,47 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun orphanQueuedRunCanOnlyBeInterruptedThroughFencedOwnership() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val queued = AgentRun(
+            id = "queued-orphan",
+            agentId = profile.id,
+            prompt = "Recover a queued run after process interruption.",
+            status = AgentRunStatus.QUEUED,
+            createdAtEpochMillis = 200L
+        )
+        repository.createRun(queued)
+
+        val lease = requireNotNull(
+            repository.claimRunOwnership(
+                runId = queued.id,
+                ownerToken = "queued-recovery-owner-token",
+                nowEpochMillis = 300L,
+                leaseDurationMillis = 60_000L
+            )
+        )
+        val interrupted = queued.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "Assistant chat was interrupted before execution began.",
+            finishedAtEpochMillis = 301L
+        )
+
+        assertTrue(repository.updateRunOwned(interrupted, lease, 301L))
+        assertEquals(interrupted, repository.getRun(queued.id))
+        assertTrue("Terminal finalization must release the owner lease.",
+            !repository.isCurrentRunOwner(lease, 302L))
+        assertNull(
+            repository.claimRunOwnership(
+                runId = queued.id,
+                ownerToken = "second-recovery-owner-token",
+                nowEpochMillis = 302L,
+                leaseDurationMillis = 60_000L
+            )
+        )
+    }
+
+    @Test
     fun indexedRunStatusTamperingIsRejectedByAuthenticatedPayload() = runBlocking {
         val agent = agent()
         repository.createAgent(agent)
