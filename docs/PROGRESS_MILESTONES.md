@@ -3894,3 +3894,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Follow-up Library workflow coverage now opens a persisted Assistant-generated Markdown answer through the production `VaultViewModel.openNote` path, resolves the exact imported document and passage, and checks the save-time/current revision match plus page and selector provenance.
 - Commits: `1ce4473b84dc1d93293900e3d032cd8061f83075` (compile correction) and `0fa9f7978db9d14e59ecd58ade2ee077af7401a6` (saved-answer reopen regression).
 - Exact-head Android, CodeQL, Backend Service, and Rust Backend verification for the latest code is pending. The earlier failing instrumentation run is not counted as a pass. Physical process-kill, SAF/provider, and live model/provider acceptance remain outstanding.
+
+
+## Vault open-note restoration across saved-instance-state recreation — 2026-12-28
+
+- Added saveable vault-note identity (provider document ID, exact relative path, and vault tree URI); note bodies and revisions are never copied into UI saved state.
+- On restoration, the Vault screen waits for the selected vault listing to settle, requires an exact identity match, then reopens through `VaultViewModel.openNote` so the provider revision and content are re-read. Existing encrypted offline-copy fallback remains guarded by the ViewModel.
+- Closing a note or switching vaults clears the saved identity. A healthy provider listing that no longer contains the exact file clears the stale identity rather than rebinding it to a renamed/replacement file. Provider-unavailable state does not silently discard the identity.
+- Added Compose saved-instance-state restoration regressions for same-vault exact reopen identity, different-vault isolation, missing/renamed provider files, and explicit close.
+- This is saved-instance-state restoration coverage, not proof of OS process-kill/relaunch acceptance on a physical Android device. The physical acceptance checkbox remains open.
