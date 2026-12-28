@@ -377,7 +377,21 @@ class IrminsulCapabilityToolRegistry(
                     return AssistantToolExecutionOutcome.Failure("The task changed during the update. Refresh it before retrying.")
                 }
                 if (!applied) return AssistantToolExecutionOutcome.Failure("The idempotency key was already used for a different task update.")
-                return success("Updated or recovered the same durable task-status operation.",
+                val observed = try {
+                    repository.getTask(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The task update was accepted by the repository, but its postcondition could not be independently verified. Do not repeat the operation with a new execution key."
+                    )
+                }
+                if (observed != updated) {
+                    return AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The task update returned, but the canonical task state does not match the expected postcondition. The result remains uncertain; refresh before taking further action."
+                    )
+                }
+                return success("Updated and independently verified the same durable task-status operation.",
                     "task_id" to text(updated.id), "status" to text(updated.status.name),
                     "updated_at_epoch_ms" to StructuredData.NumberValue(updated.updatedAtEpochMillis.toString()))
             }
