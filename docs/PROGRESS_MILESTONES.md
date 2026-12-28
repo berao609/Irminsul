@@ -3976,3 +3976,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Commits: `292f4eb2e06badf51547c1fa06fa1e3c73979f2c`, `dedc00136e451cb50f985927d66a79f98546c193`.
 
 - Added the complementary ambiguous-write regression: when a task-create repository call throws after the canonical row was committed, the stable-ID readback proves the exact operation and safely returns the original success without creating a duplicate. Commit: `9c6916c744a6b3c2ef198917a5cb1b913c078fef`.
+
+
+## MCP server configuration revocation at the effect boundary — 2026-12-28
+
+- Found that MCP tool registrations were guarded by live capability grants but did not revalidate the exact server configuration after discovery. A server disabled, removed, or replaced during a turn could therefore remain callable through a stale registration.
+- Added `AssistantMcpServerRepository.withActiveConfiguration` and an Android SharedPreferences implementation that serializes admission with save/delete. Exact endpoint, credential reference, enabled state, display name, and server ID must still match; a change blocks new admission.
+- MCP execution (durable and non-durable) and reconciliation now hold exact server-configuration admission together with the capability grant across the effect. A removal/replacement waits for an already-admitted call to finish; after the change completes, no further calls are admitted.
+- Added Assistant integration coverage for disabling a server after tool discovery but before dispatch, plus Android repository tests for disabled/replaced/removed configurations and concurrent removal waiting for an admitted call.
+- Commits: `2d9019a8b2b02b3729e6f9daa045b8dee4fbeb32`, `f3298dd5b657b8a73cf3e17a51d89a6a9ad12823`, `07436eb6a6329df30615c4874892e3cbde256eb2`, `cd3c7c1d59845c6ff06b2cfd4c5aed7763f77545`, `e927c8e3362cb2b69fb904f9394093049fb5ae35`, `6aa9bd5a670e5240fc0c714da00d5c9a1b9cfb40`.
