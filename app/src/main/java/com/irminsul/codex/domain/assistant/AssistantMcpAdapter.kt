@@ -44,6 +44,21 @@ sealed interface AssistantMcpEffectReconciliation {
 
 interface AssistantMcpDurableToolInvoker : AssistantMcpToolInvoker {
     val effectGuarantee: AssistantMcpEffectGuarantee
+    /** Stable, implementation-owned adapter identity; never derived from untrusted server metadata. */
+    val adapterId: String
+    /** Exact adapter contract version persisted with the original call. */
+    val adapterVersion: String
+
+    /**
+     * Stable resource identity for receipt reconciliation. It must include the server endpoint
+     * and credential generation (or another opaque generation reference) as well as the target
+     * resource, and must change whenever those identities change.
+     */
+    fun resourceIdentity(
+        serverId: String,
+        toolName: String,
+        arguments: StructuredData.ObjectValue
+    ): String? = null
 
     suspend fun callToolDurably(
         serverId: String,
@@ -52,11 +67,14 @@ interface AssistantMcpDurableToolInvoker : AssistantMcpToolInvoker {
         identity: AssistantToolExecutionIdentity
     ): AssistantMcpToolResult
 
+    /**
+     * Read-only lookup by durable identity. Raw arguments are intentionally omitted; the
+     * adapter receives the original argument/resource hashes and idempotency key instead.
+     */
     suspend fun reconcileToolCall(
         serverId: String,
         toolName: String,
-        arguments: StructuredData.ObjectValue,
-        identity: AssistantToolExecutionIdentity
+        identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
     ): AssistantMcpEffectReconciliation
 }
 
