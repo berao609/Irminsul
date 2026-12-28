@@ -759,7 +759,6 @@ class AssistantRecoveredExecutionCoordinatorTest {
                         override val effectAdapterId = "test.external.adapter"
                         override val effectAdapterVersion = "test-adapter-v1"
                         override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
-            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
                         override val reconciliationAdapterId = "test.external.adapter"
                         override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                             AssistantToolStateValidation.Valid
