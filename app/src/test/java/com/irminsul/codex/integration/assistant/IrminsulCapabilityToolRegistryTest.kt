@@ -204,6 +204,32 @@ class IrminsulCapabilityToolRegistryTest {
 
 
     @Test
+    fun taskCreateIsOutcomeUnknownWhenCanonicalReadbackIsMissing() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("create-verify-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        projects.overridePostCreateTaskRead = true
+        projects.postCreateTaskReadResult = null
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.task.create",
+            "project_id" to text(project.id),
+            "title" to text("Verify durable create")
+        )
+
+        val result = dispatcher.dispatchAsync(
+            call,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            AssistantToolExecutionIdentity("create-verify-run", "create-verify-step", call.callId, "create-verify-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(1, projects.tasks.size)
+        assertEquals("Verify durable create", projects.tasks.values.single().title)
+    }
+
+    @Test
     fun taskStatusMutationIsOutcomeUnknownWhenPostconditionDoesNotMatch() = runTest {
         val projects = FakeProjectRepository()
         val project = Project("verify-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
@@ -821,12 +847,18 @@ class IrminsulCapabilityToolRegistryTest {
         var postMutationTaskRead: ProjectTask? = null
         var failPostMutationTaskRead: Boolean = false
         var postUndoTaskRead: ProjectTask? = null
+        var overridePostCreateTaskRead: Boolean = false
+        var postCreateTaskReadResult: ProjectTask? = null
+        private val createdTaskIds = mutableSetOf<String>()
         override suspend fun createProject(project: Project) { projects[project.id] = project }
         override suspend fun updateProject(project: Project) { projects[project.id] = project }
         override suspend fun getProject(id: String) = projects[id]
         override suspend fun recentProjects(limit: Int) = projects.values.take(limit)
         override suspend fun deleteProject(id: String) { projects.remove(id) }
-        override suspend fun createTask(task: ProjectTask) { tasks[task.id] = task }
+        override suspend fun createTask(task: ProjectTask) {
+            tasks[task.id] = task
+            createdTaskIds += task.id
+        }
         override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
         private val taskUpdateReceipts = linkedMapOf<String, ProjectTask>()
         private val taskUpdateBeforeRevisions = linkedMapOf<String, Long>()
@@ -871,6 +903,7 @@ class IrminsulCapabilityToolRegistryTest {
             return TaskStatusUndoResult.APPLIED
         }
         override suspend fun getTask(id: String): ProjectTask? {
+            if (id in createdTaskIds && overridePostCreateTaskRead) return postCreateTaskReadResult
             if ("task-undo" in mutationEvents) {
                 postUndoTaskRead?.let { return it }
             }
