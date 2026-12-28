@@ -289,7 +289,7 @@ class AssistantRecoveredExecutionCoordinator(
         val step = journal.getStep(stepId) ?: return blocked("The uncertain checkpoint no longer exists.")
         if (step.providerConfigurationFingerprintSha256.isNullOrBlank() ||
             step.credentialGenerationReference.isNullOrBlank() ||
-            !providerIdentityVerifier(step)
+            !providerIdentityMatches(step)
         ) {
             return blocked("The provider configuration or credential generation changed; reconciliation was not attempted.")
         }
@@ -367,11 +367,17 @@ class AssistantRecoveredExecutionCoordinator(
                         return blocked("Authorization changed before adapter reconciliation: ${authorization.reason}.")
                     AssistantExecutionAuthorization.Allowed -> Unit
                 }
+                if (!providerIdentityMatches(step)) {
+                    return blocked("The provider configuration or credential generation changed before adapter reconciliation; the external effect remains unknown.")
+                }
                 val observed = dispatcher.reconcileExternalEffect(step)
                     ?: return AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.UNSUPPORTED,
                         "The adapter no longer exposes reconciliation. The external effect remains unknown."
                     )
+                if (!providerIdentityMatches(step)) {
+                    return blocked("The provider configuration or credential generation changed during adapter reconciliation; its observation was not accepted.")
+                }
                 check(observed.adapterId == adapterId && observed.adapterVersion == adapterVersion) {
                     "Adapter identity or version changed during reconciliation."
                 }
@@ -496,6 +502,15 @@ class AssistantRecoveredExecutionCoordinator(
             }
         }
     }
+
+    private suspend fun providerIdentityMatches(step: AgentExecutionStep): Boolean =
+        try {
+            providerIdentityVerifier(step)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
 
     private fun executionIdentity(step: AgentExecutionStep, lease: AgentRunLease) = AssistantToolExecutionIdentity(
         runId = step.runId,
