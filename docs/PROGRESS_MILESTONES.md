@@ -3874,3 +3874,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added unit tests for paragraph, table-cell, equation, package-part, and malformed-selector cases.
 - Commit: `c0796dd2b2f3f63a1834f3ff39ceaf8ed6a20fe5`. Exact-head Build Debug APK, Backend Service, Rust Backend, and CodeQL are pending. This is source-location clarity, not original-viewer deep-link acceptance.
 - Still open: actual DOCX viewer integration or provider-specific deep linking, saved-answer reopening through the full UI, process-restart acceptance, and physical Android/SAF qualification.
+
+- Follow-up regression: the encrypted Room Library journey now reopens a DOCX citation after database/repository recreation, checks the exact passage identity, and compares its saved source revision, page, and package selector. This remains test evidence for the persistence boundary, not physical SAF acceptance.
+- Test commit: `a62b55c42e33569242d3228c35df3f718be9ad1e`. Exact-head CI remains pending.
