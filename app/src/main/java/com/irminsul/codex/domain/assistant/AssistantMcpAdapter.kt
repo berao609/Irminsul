@@ -296,7 +296,7 @@ private class McpRemoteToolHandler(
 
     override fun effectResourceIdentity(arguments: StructuredData.ObjectValue): String? {
         val durable = durableInvoker ?: return null
-        if (durable.effectGuarantee != AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT ||
+        if (durable.effectGuarantee == AssistantMcpEffectGuarantee.NONE ||
             !hasValidAdapterIdentity(durable)
         ) return null
         return durable.resourceIdentity(serverId, remoteToolName, arguments)?.takeIf(String::isNotBlank)
@@ -363,8 +363,7 @@ private class McpRemoteToolHandler(
             ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
         if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.NONE ||
             !hasValidAdapterIdentity(durableInvoker) ||
-            (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT &&
-                identity.resourceIdentitySha256 == null)
+            identity.resourceIdentitySha256 == null
         ) return AssistantToolExecutionOutcome.DurableExecutionUnsupported
         val result = try {
             kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
