@@ -532,7 +532,13 @@ class AssistantRecoveredExecutionCoordinator(
         runId = step.runId,
         stepId = step.id,
         callId = step.toolCallId,
-        idempotencyKey = step.idempotencyKey
+        idempotencyKey = step.idempotencyKey,
+        resourceIdentitySha256 = step.resourceIdentitySha256,
+        argumentsSha256 = MessageDigest.getInstance("SHA-256")
+            .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) },
+        providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+        credentialGenerationReference = step.credentialGenerationReference
     ) { beforeImage ->
         journal.recordMutationBeforeImageOwned(
             step.id, beforeImage, clock.millis().coerceAtLeast(0), lease, clock.millis().coerceAtLeast(0)
