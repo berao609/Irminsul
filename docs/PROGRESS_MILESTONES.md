@@ -3974,3 +3974,5 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Extended closed-loop verification to stable-ID local creates (candidate memory, proposed graph entity, project, and project task). The shared idempotency helper now always reads back the canonical record after a normal write or an ambiguous write exception, compares its operation identity, and distinguishes verified success, identity conflict, and `OUTCOME_UNKNOWN`. A missing/unreadable post-write record can no longer be reported as success.
 - Added a regression where task creation commits but the canonical readback is missing; the tool reports `OUTCOME_UNKNOWN` while retaining the original idempotency identity.
 - Commits: `292f4eb2e06badf51547c1fa06fa1e3c73979f2c`, `dedc00136e451cb50f985927d66a79f98546c193`.
+
+- Added the complementary ambiguous-write regression: when a task-create repository call throws after the canonical row was committed, the stable-ID readback proves the exact operation and safely returns the original success without creating a duplicate. Commit: `9c6916c744a6b3c2ef198917a5cb1b913c078fef`.
