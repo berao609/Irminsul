@@ -3946,3 +3946,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 
 - Removed the remaining `AgentViewModel.runAgent` terminal-state fallback to unowned `AgentRepository.updateRun`. If a repository cannot provide owner-fenced finalization, the terminal update now fails closed rather than bypassing ownership. Commit: `aa94d1faae42b4bfc4a57d355b1acddfb83d30ba`.
+
+
+## Reconciliation authorization revocation race — 2026-12-28
+
+- Closed a late-revocation gap in `AssistantRecoveredExecutionCoordinator.reconcileUnknownEffect`: after the adapter returns an observation and provider/credential identity is revalidated, current authorization is checked again before the observation can be persisted or accepted.
+- A grant revoked while the adapter is waiting now leaves the checkpoint `OUTCOME_UNKNOWN`, writes no reconciliation receipt, and never replays the external mutation.
+- Added a regression that revokes authorization specifically at the post-observation boundary and asserts no receipt or terminal confirmation is committed.
+- This is domain-level race coverage; it does not replace physical-device or real-provider qualification.
+- Commits: `d3cb0551954d4d7875efa9c06e04c13880d85933`, `567b36667b0ec1fef9fb694e2f795c613072d7c9`.
