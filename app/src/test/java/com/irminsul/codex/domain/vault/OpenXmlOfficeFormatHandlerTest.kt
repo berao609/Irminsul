@@ -45,7 +45,10 @@ class OpenXmlOfficeFormatHandlerTest {
 
         assertEquals("warnings=${result.warnings}", VaultExtractionState.COMPLETE, result.state)
         assertEquals(listOf("Quarterly report", "Revenue"), result.blocks.map { it.text })
-        assertTrue(result.blocks.all { it.location?.selector?.startsWith("word/document.xml:p[") == true })
+        assertEquals(
+            listOf("word/document.xml:p[1]", "word/document.xml:tbl[1]/tr[1]/tc[1]/p[2]"),
+            result.blocks.map { it.location?.selector }
+        )
         assertEquals(listOf(0, 1), result.blocks.map { it.readingOrder })
     }
 
