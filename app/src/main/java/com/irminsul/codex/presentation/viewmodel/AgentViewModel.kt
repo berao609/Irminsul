@@ -83,11 +83,29 @@ class AgentViewModel(
                     AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
                 ) }.forEach { candidate ->
                     if (candidate.status == AgentRunStatus.QUEUED) {
-                        repository.updateRun(candidate.copy(
-                            status = AgentRunStatus.INTERRUPTED,
-                            result = "This run was interrupted before execution began.",
-                            finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
-                        ))
+                        // A queued run may belong to another process. Never terminalize it
+                        // through the unowned repository API during startup recovery.
+                        val queuedLease = ownership?.claimRunOwnership(
+                            candidate.id,
+                            UUID.randomUUID().toString().replace("-", ""),
+                            now,
+                            60_000L
+                        ) ?: return@forEach
+                        try {
+                            val interrupted = candidate.copy(
+                                status = AgentRunStatus.INTERRUPTED,
+                                result = "This run was interrupted before execution began.",
+                                finishedAtEpochMillis = maxOf(now, candidate.createdAtEpochMillis)
+                            )
+                            check(ownership.updateRunOwned(interrupted, queuedLease, now)) {
+                                "The queued run lost ownership before interruption could be persisted."
+                            }
+                        } finally {
+                            ownership.releaseRunOwnership(
+                                queuedLease,
+                                System.currentTimeMillis().coerceAtLeast(queuedLease.heartbeatAtEpochMillis)
+                            )
+                        }
                         return@forEach
                     }
                     if (ownership == null || journal == null) return@forEach
