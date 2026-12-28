@@ -230,6 +230,31 @@ class IrminsulCapabilityToolRegistryTest {
     }
 
     @Test
+    fun taskCreateRecoversAmbiguousWriteOnlyAfterMatchingCanonicalReadback() = runTest {
+        val projects = FakeProjectRepository()
+        val project = Project("create-recover-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        projects.createProject(project)
+        projects.throwAfterTaskCreate = true
+        val dispatcher = dispatcher(projects)
+        val call = call(
+            "project.task.create",
+            "project_id" to text(project.id),
+            "title" to text("Recover committed create")
+        )
+
+        val result = dispatcher.dispatchAsync(
+            call,
+            allowedPolicy(),
+            AssistantToolConfirmation.Approved(call.callId, call.arguments),
+            AssistantToolExecutionIdentity("create-recover-run", "create-recover-step", call.callId, "create-recover-key") {}
+        )
+
+        assertEquals(AssistantToolDispatchStatus.SUCCESS, result.status)
+        assertEquals(1, projects.tasks.size)
+        assertEquals("Recover committed create", projects.tasks.values.single().title)
+    }
+
+    @Test
     fun taskStatusMutationIsOutcomeUnknownWhenPostconditionDoesNotMatch() = runTest {
         val projects = FakeProjectRepository()
         val project = Project("verify-project", "Workspace", createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
@@ -849,6 +874,7 @@ class IrminsulCapabilityToolRegistryTest {
         var postUndoTaskRead: ProjectTask? = null
         var overridePostCreateTaskRead: Boolean = false
         var postCreateTaskReadResult: ProjectTask? = null
+        var throwAfterTaskCreate: Boolean = false
         private val createdTaskIds = mutableSetOf<String>()
         override suspend fun createProject(project: Project) { projects[project.id] = project }
         override suspend fun updateProject(project: Project) { projects[project.id] = project }
@@ -858,6 +884,7 @@ class IrminsulCapabilityToolRegistryTest {
         override suspend fun createTask(task: ProjectTask) {
             tasks[task.id] = task
             createdTaskIds += task.id
+            if (throwAfterTaskCreate) error("Simulated repository failure after durable task create.")
         }
         override suspend fun updateTask(task: ProjectTask) { tasks[task.id] = task }
         private val taskUpdateReceipts = linkedMapOf<String, ProjectTask>()
