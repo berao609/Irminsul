@@ -15,7 +15,7 @@ import com.irminsul.codex.domain.vault.VaultNote
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultAttachment
 import com.irminsul.codex.presentation.viewmodel.VaultViewModel
-import com.irminsul.codex.presentation.VaultProviderStatus
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -135,7 +135,7 @@ class VaultNoteRestorationStateTest {
 
         composeRule.onNodeWithText("Restored answer body").assertExists()
         composeRule.onNodeWithText(file.relativePath).assertExists()
-        assertEquals(true, repository.readCount > readsBeforeRecreation)
+        assertTrue(repository.readCount > readsBeforeRecreation)
     }
 
     @Test
