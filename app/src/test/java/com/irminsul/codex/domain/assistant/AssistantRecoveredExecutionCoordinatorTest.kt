@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.time.Clock
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Test
@@ -437,6 +438,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
             override val effectAdapterId = "test.external.adapter"
             override val effectAdapterVersion = "test-adapter-v2"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
             override val reconciliationAdapterId = "test.external.adapter"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -589,6 +591,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
             override val effectAdapterVersion = "test-adapter-v1"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
@@ -645,6 +648,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
             override val effectAdapterVersion = "test-adapter-v1"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -698,6 +702,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             override val reconciliationAdapterId = "test.external.adapter"
             override val effectAdapterId = "test.external.adapter"
             override val effectAdapterVersion = "test-adapter-v1"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
             override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
             override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
             override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.OutcomeUnknown("unknown")
@@ -753,6 +758,8 @@ class AssistantRecoveredExecutionCoordinatorTest {
                         override val retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
                         override val effectAdapterId = "test.external.adapter"
                         override val effectAdapterVersion = "test-adapter-v1"
+                        override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
                         override val reconciliationAdapterId = "test.external.adapter"
                         override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
                             AssistantToolStateValidation.Valid
@@ -774,6 +781,10 @@ class AssistantRecoveredExecutionCoordinatorTest {
         )
     )
 
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     private fun recoveryStep() = AgentExecutionStep(
         id = "recovered-step",
         runId = "failed-run",
@@ -785,7 +796,9 @@ class AssistantRecoveredExecutionCoordinatorTest {
         status = AgentExecutionStepStatus.RECOVERY_PENDING,
         failureReason = "Interrupted before completion.",
         retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
-        resourceIdentitySha256 = "a".repeat(64),
+        effectAdapterId = "irminsul.project.task.create",
+        effectAdapterVersion = "2",
+        resourceIdentitySha256 = sha256("test-resource"),
         providerConfigurationFingerprintSha256 = "c".repeat(64),
         credentialGenerationReference = "11111111-1111-4111-8111-111111111111",
         createdAtEpochMillis = 1,
@@ -824,6 +837,9 @@ class AssistantRecoveredExecutionCoordinatorTest {
         onExecute: suspend (AssistantToolExecutionIdentity) -> AssistantToolExecutionOutcome
     ) = object : AssistantDurableAsyncToolHandler {
         override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        override val effectAdapterId = "irminsul.project.task.create"
+        override val effectAdapterVersion = "2"
+        override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
         override fun validateCurrentState(arguments: StructuredData.ObjectValue) = validate()
         override fun confirmationSummary(arguments: StructuredData.ObjectValue) =
             "Create task: ${(arguments.fields["title"] as StructuredData.StringValue).value}"
