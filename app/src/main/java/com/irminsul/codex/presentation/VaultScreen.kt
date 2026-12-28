@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +56,42 @@ fun VaultScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val noteRestoration = rememberVaultNoteRestorationState()
+
+    fun openVaultNote(file: VaultFile) {
+        val treeUri = state.vault?.treeUri ?: return
+        noteRestoration.remember(file, treeUri)
+        viewModel.openNote(file)
+    }
+
+    fun closeVaultNote() {
+        noteRestoration.clear()
+        viewModel.closeNote()
+    }
+
+    LaunchedEffect(
+        state.vault?.treeUri,
+        state.files,
+        state.isLoading,
+        state.isRefreshing,
+        state.providerStatus,
+        state.selectedNote?.file?.documentId
+    ) {
+        val treeUri = state.vault?.treeUri ?: return@LaunchedEffect
+        if (!noteRestoration.hasIdentity() || state.selectedNote != null ||
+            state.isLoading || state.isRefreshing ||
+            state.providerStatus == VaultProviderStatus.CHECKING
+        ) return@LaunchedEffect
+
+        val restoredFile = noteRestoration.resolve(treeUri, state.files)
+        if (restoredFile != null) {
+            // Re-read the authoritative provider record; offline fallback remains guarded
+            // by the ViewModel's existing encrypted-cache path.
+            openVaultNote(restoredFile)
+        } else if (state.providerStatus == VaultProviderStatus.AVAILABLE) {
+            noteRestoration.clear()
+        }
+    }
     var showCreate by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
@@ -74,6 +111,7 @@ fun VaultScreen(
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            noteRestoration.clear()
             viewModel.selectVault(uri.toString())
         }
     }
@@ -107,7 +145,7 @@ fun VaultScreen(
             verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.xs)
         ) {
             item {
-                TextButton(onClick = viewModel::closeNote) { Text("Back to vault") }
+                TextButton(onClick = ::closeVaultNote) { Text("Back to vault") }
                 Text(streamedNote.file.relativePath, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold)
                 Text(streamedNote.statusLabel(),
@@ -149,7 +187,7 @@ fun VaultScreen(
             streamedNote.error?.let { message ->
                 item {
                     Text(message, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { viewModel.openNote(streamedNote.file) }) { Text("Retry") }
+                    TextButton(onClick = { openVaultNote(streamedNote.file) }) { Text("Retry") }
                 }
             }
             if (!streamedNote.isLoading && streamedNote.error == null) item {
@@ -213,7 +251,7 @@ fun VaultScreen(
                 }
             }
             Text(note.file.relativePath, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else viewModel::openNote)
+            NoteMetadata(state.selectedDocument, state.linkIndex, if (isEditing || state.isMutating) null else ::openVaultNote)
             if (note.content.lineSequence().take(8).any { it.trim() == "type: assistant-generated-answer" }) {
                 Column(
                     Modifier.fillMaxWidth(),
@@ -491,7 +529,7 @@ fun VaultScreen(
             }
         }
         items(state.searchResults, key = { "search:" + it.file.documentId }) { result ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(result.file) },
+            Card(modifier = Modifier.fillMaxWidth().clickable { openVaultNote(result.file) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -825,7 +863,7 @@ fun VaultScreen(
             }
         }
         items(browser.files, key = { it.documentId }) { file ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { viewModel.openNote(file) },
+            Card(modifier = Modifier.fillMaxWidth().clickable { openVaultNote(file) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(IrminsulSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(file.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
