@@ -3930,3 +3930,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Extended the Room DAO/repository lease admission and renewal predicates to include `QUEUED` runs; terminal finalization accepts only `QUEUED` or `RUNNING` current states and still atomically releases terminal ownership. Step creation and external-effect receipt writes remain restricted to their existing active/recovery states.
 - Added service-level coverage that an orphan queued run is interrupted through the owner-bound repository, plus a real Room instrumentation test proving queued lease claim, fenced terminalization, and lease release.
 - Commits: `4109ded`, `b071167`, `84c6757`, `7f7e2b5`, `296cadf`, `4026641`, `815d01c`, `8166cff`. Exact-head Android and CodeQL verification pending.
+
+
+- Follow-up audit found the same queued-run unowned update in `AgentViewModel.refresh`. The workspace now also claims the persisted owner lease before interrupting a queued run and leaves it untouched when owner-fenced recovery is unavailable. Added a ViewModel regression and extended its fake journal to model queued lease takeover.
+- Additional commits: `b113f46`, `9edcaa5`, `305cf1e`. This closes the two identified queued-run startup paths; the broader owner-bound write audit remains in progress.
