@@ -6,6 +6,8 @@ import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Persists endpoint metadata only. Authentication secrets must be stored separately
@@ -20,26 +22,48 @@ class SharedPreferencesAssistantMcpServerRepository(
     )
 ) : AssistantMcpServerRepository {
     private val lock = Any()
+    private val admissionLock = Mutex()
 
     override suspend fun list(): List<AssistantMcpServerConfiguration> = synchronized(lock) {
         readAll()
     }
 
-    override suspend fun save(configuration: AssistantMcpServerConfiguration) = synchronized(lock) {
-        val current = readAll().associateBy { it.serverId }.toMutableMap()
-        require(configuration.serverId in current || current.size < MAX_SERVERS) {
-            "The MCP server limit has been reached."
+    override suspend fun save(configuration: AssistantMcpServerConfiguration) =
+        admissionLock.withLock {
+            synchronized(lock) {
+                val current = readAll().associateBy { it.serverId }.toMutableMap()
+                require(configuration.serverId in current || current.size < MAX_SERVERS) {
+                    "The MCP server limit has been reached."
+                }
+                current[configuration.serverId] = configuration
+                persist(current.values.sortedBy { it.serverId })
+            }
         }
-        current[configuration.serverId] = configuration
-        persist(current.values.sortedBy { it.serverId })
+
+    override suspend fun delete(serverId: String) = admissionLock.withLock {
+        synchronized(lock) {
+            require(serverId.matches(SERVER_ID_PATTERN)) { "Invalid MCP server ID." }
+            val existing = readAll()
+            val current = existing.filterNot { it.serverId == serverId }
+            if (current.size != existing.size) persist(current)
+        }
     }
 
-    override suspend fun delete(serverId: String) = synchronized(lock) {
-        require(serverId.matches(SERVER_ID_PATTERN)) { "Invalid MCP server ID." }
-        val existing = readAll()
-        val current = existing.filterNot { it.serverId == serverId }
-        if (current.size != existing.size) persist(current)
-    }
+    override suspend fun <T> withActiveConfiguration(
+        expected: AssistantMcpServerConfiguration,
+        action: suspend () -> T
+    ): com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission<T> =
+        admissionLock.withLock {
+            val active = synchronized(lock) {
+                expected.enabled && readAll().singleOrNull { it.serverId == expected.serverId } == expected
+            }
+            if (!active) {
+                com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied
+            } else {
+                // Server replacement/removal waits until this admitted call completes.
+                com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted(action())
+            }
+        }
 
     private fun readAll(): List<AssistantMcpServerConfiguration> {
         val raw = preferences.getString(KEY_SERVERS, null) ?: return emptyList()
