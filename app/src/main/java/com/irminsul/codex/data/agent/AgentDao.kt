@@ -73,7 +73,7 @@ interface AgentDao {
               AND providerConfigurationFingerprintSha256 IS NOT NULL
               AND credentialGenerationReference IS NOT NULL
         )
-        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
+        AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('QUEUED', 'RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
     """)
     suspend fun insertEffectReconciliationReceiptOwned(
         observationId: String,
@@ -291,7 +291,7 @@ interface AgentDao {
     @Query("""
         SELECT agent_run_ownership.* FROM agent_run_ownership
         INNER JOIN agent_runs ON agent_runs.id = agent_run_ownership.runId
-        WHERE agent_runs.status = 'RUNNING'
+        WHERE agent_runs.status IN ('QUEUED', 'RUNNING')
           AND ownerTokenHash IS NOT NULL
           AND leaseExpiresAtEpochMillis <= :nowEpochMillis
         ORDER BY leaseExpiresAtEpochMillis ASC, runId ASC
