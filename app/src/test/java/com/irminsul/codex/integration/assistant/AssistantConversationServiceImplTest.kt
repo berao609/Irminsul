@@ -1206,6 +1206,7 @@ class AssistantConversationServiceImplTest {
         private val steps = linkedMapOf<String, AgentExecutionStep>()
         private val leases = linkedMapOf<String, AgentRunLease>()
         private val generations = linkedMapOf<String, Long>()
+        var ownedRunUpdateCount = 0
         override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
             check(isCurrentRunOwner(lease, nowEpochMillis))
             createStep(step)
@@ -1219,6 +1220,7 @@ class AssistantConversationServiceImplTest {
         ): AgentRunLease? {
             val run = getRun(runId) ?: return null
             if (run.status !in setOf(
+                    AgentRunStatus.QUEUED,
                     AgentRunStatus.RUNNING,
                     AgentRunStatus.FAILED,
                     AgentRunStatus.INTERRUPTED,
@@ -1249,6 +1251,7 @@ class AssistantConversationServiceImplTest {
         }
         override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
             if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            ownedRunUpdateCount++
             runs.updateRun(run)
             releaseTerminalRunOwnership(run.id, nowEpochMillis)
             return true
