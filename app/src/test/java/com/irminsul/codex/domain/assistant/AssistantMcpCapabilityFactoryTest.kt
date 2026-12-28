@@ -230,6 +230,93 @@ class AssistantMcpCapabilityFactoryTest {
     }
 
     @Test
+    fun queryableMcpAdapterReconcilesPersistedCheckpointAfterProcessRestartWithoutReplay() = runBlocking {
+        var durableCalls = 0
+        var receiptLookups = 0
+        val durableInvoker = object : AssistantMcpDurableToolInvoker {
+            override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
+            override val adapterId = "mcp.test-queryable-receipt"
+            override val adapterVersion = "receipt-v1"
+            override fun resourceIdentity(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = "example-server:lookup:record-7"
+            override suspend fun callTool(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue
+            ) = AssistantMcpToolResult(emptyList())
+            override suspend fun callToolDurably(
+                serverId: String,
+                toolName: String,
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantMcpToolResult {
+                durableCalls++
+                error("A process-restart reconciliation must not replay the original effect.")
+            }
+            override suspend fun reconcileToolCall(
+                serverId: String,
+                toolName: String,
+                identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+            ): AssistantMcpEffectReconciliation {
+                receiptLookups++
+                assertEquals("run-mcp-restart", identity.runId)
+                assertEquals("key-mcp-restart", identity.idempotencyKey)
+                assertEquals(sha256("""{"query":"hello"}"""), identity.argumentsSha256)
+                assertEquals(sha256("example-server:lookup:record-7"), identity.resourceIdentitySha256)
+                assertEquals("123e4567-e89b-12d3-a456-426614174000", identity.credentialGenerationReference)
+                return AssistantMcpEffectReconciliation.Completed(
+                    AssistantMcpToolResult(listOf("server receipt confirms completion"))
+                )
+            }
+        }
+        val manifest = AssistantMcpCapabilityFactory.create(
+            "example-server", "Example server", "1", listOf(remoteTool()), durableInvoker
+        )
+        val dispatcher = AssistantToolDispatcher(
+            AssistantCapabilityRegistry(
+                listOf(manifest),
+                listOf(AssistantCapabilityGrant(
+                    manifest.id, manifest.version,
+                    setOf(AssistantCapabilityPermission.NETWORK_ACCESS, AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT)
+                ))
+            )
+        )
+        val step = AgentExecutionStep(
+            id = "step-mcp-restart",
+            runId = "run-mcp-restart",
+            sequence = 0,
+            toolCallId = "call-mcp-restart",
+            idempotencyKey = "key-mcp-restart",
+            toolName = "mcp.example-server.lookup",
+            argumentsJson = """{"query":"hello"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The app process ended after the MCP request may have been sent.",
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 200L,
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "mcp.test-queryable-receipt",
+            effectAdapterVersion = "receipt-v1",
+            resourceIdentitySha256 = sha256("example-server:lookup:record-7"),
+            providerConfigurationFingerprintSha256 = "a".repeat(64),
+            credentialGenerationReference = "123e4567-e89b-12d3-a456-426614174000"
+        )
+
+        val reconciliation = requireNotNull(dispatcher.reconcileExternalEffect(step))
+
+        assertEquals("mcp.test-queryable-receipt", reconciliation.adapterId)
+        assertTrue(reconciliation.result is com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.ConfirmedSuccess)
+        assertTrue(
+            (reconciliation.result as com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.ConfirmedSuccess)
+                .receiptPayloadJson.contains("server receipt confirms completion")
+        )
+        assertEquals(1, receiptLookups)
+        assertEquals(0, durableCalls)
+    }
+
+    @Test
     fun queryableMcpReceiptThatCannotResolveTheEffectRemainsOutcomeUnknown() = runBlocking {
         val durableInvoker = object : AssistantMcpDurableToolInvoker {
             override val effectGuarantee = AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT
