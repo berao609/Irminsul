@@ -344,9 +344,19 @@ class AssistantToolDispatcher(
     }
 
     /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
-    fun retrySafety(toolId: String): AgentExecutionRetrySafety =
-        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.retrySafety
-            ?: AgentExecutionRetrySafety.NEVER
+    fun retrySafety(toolId: String): AgentExecutionRetrySafety {
+        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return AgentExecutionRetrySafety.NEVER
+        if (handler.retrySafety == AgentExecutionRetrySafety.NEVER ||
+            handler.effectAdapterId.isNullOrBlank() ||
+            handler.effectAdapterVersion.isNullOrBlank()
+        ) return AgentExecutionRetrySafety.NEVER
+        if (handler.retrySafety == AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED &&
+            (handler !is AssistantExternalEffectReconciler ||
+                handler.reconciliationAdapterId != handler.effectAdapterId)
+        ) return AgentExecutionRetrySafety.NEVER
+        return handler.retrySafety
+    }
 
     fun effectAdapterId(toolId: String): String? =
         (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId
@@ -371,14 +381,47 @@ class AssistantToolDispatcher(
      * effect is never eligible. The caller must still renew approval and authorize.
      */
     fun isRecoveryEligible(step: AgentExecutionStep): Boolean =
-        step.isRecoveryEligible && isRecoveryHandlerCompatible(step.toolName, step.retrySafety)
+        step.isRecoveryEligible && isRecoveryHandlerCompatible(step)
 
-    /** Revalidates the currently granted handler independently of checkpoint status. */
+    /**
+     * Revalidates the complete persisted adapter contract before a local replay:
+     * retry guarantee, adapter identity/version, canonical arguments, and resource identity.
+     */
+    fun isRecoveryHandlerCompatible(step: AgentExecutionStep): Boolean {
+        if (step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT) return false
+        val currentHandler = registry.find(step.toolName)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return false
+        if (currentHandler.retrySafety != step.retrySafety ||
+            currentHandler.effectAdapterId.isNullOrBlank() ||
+            currentHandler.effectAdapterVersion.isNullOrBlank() ||
+            currentHandler.effectAdapterId != step.effectAdapterId ||
+            currentHandler.effectAdapterVersion != step.effectAdapterVersion
+        ) return false
+        val arguments = try {
+            RecoveryArgumentsJson.decodeObject(step.argumentsJson)
+        } catch (_: Exception) {
+            return false
+        }
+        if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) return false
+        val resourceIdentity = currentHandler.effectResourceIdentity(arguments)?.takeIf {
+            it.isNotBlank() && it.length <= 4_096
+        }
+        val currentResourceHash = resourceIdentity?.let {
+            MessageDigest.getInstance("SHA-256")
+                .digest(it.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }
+        return currentResourceHash == step.resourceIdentitySha256
+    }
+
+    /** Coarse compatibility check retained for callers without a persisted checkpoint. */
     fun isRecoveryHandlerCompatible(toolName: String, retrySafety: AgentExecutionRetrySafety): Boolean {
         val currentHandler = registry.find(toolName)?.handler as? AssistantDurableAsyncToolHandler
             ?: return false
         return retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
-            currentHandler.retrySafety == retrySafety
+            currentHandler.retrySafety == retrySafety &&
+            !currentHandler.effectAdapterId.isNullOrBlank() &&
+            !currentHandler.effectAdapterVersion.isNullOrBlank()
     }
 
     fun dispatch(
