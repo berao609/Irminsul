@@ -117,8 +117,18 @@ class IrminsulCapabilityToolRegistry(
                     it.category == category && it.content == content && it.status == MemoryStatus.CANDIDATE &&
                         it.provenance.sourceType == MemorySourceType.AI_INFERENCE && it.provenance.sourceId == "assistant-tool"
                 }
-                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different memory content.")
-                return success("Saved or recovered the same candidate memory operation.", "record_id" to text(id), "status" to text(MemoryStatus.CANDIDATE.name))
+                return when (committed) {
+                    CreateVerification.VERIFIED -> success(
+                        "Saved and independently verified the same candidate memory operation.",
+                        "record_id" to text(id), "status" to text(MemoryStatus.CANDIDATE.name)
+                    )
+                    CreateVerification.CONFLICT -> AssistantToolExecutionOutcome.Failure(
+                        "The idempotency key is already associated with different memory content."
+                    )
+                    CreateVerification.UNKNOWN -> AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The memory create returned without a verifiable canonical record. Do not retry with a new execution key."
+                    )
+                }
             }
         }
     )
@@ -166,8 +176,18 @@ class IrminsulCapabilityToolRegistry(
                     it.type == type && it.name == name && it.description == description &&
                         it.provenance.sourceType == KnowledgeSourceType.AI_INFERENCE && it.provenance.sourceId == "assistant-tool"
                 }
-                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different graph content.")
-                return success("Created or recovered the same proposed graph entity.", "entity_id" to text(id), "provenance" to text(KnowledgeSourceType.AI_INFERENCE.name))
+                return when (committed) {
+                    CreateVerification.VERIFIED -> success(
+                        "Created and independently verified the same proposed graph entity.",
+                        "entity_id" to text(id), "provenance" to text(KnowledgeSourceType.AI_INFERENCE.name)
+                    )
+                    CreateVerification.CONFLICT -> AssistantToolExecutionOutcome.Failure(
+                        "The idempotency key is already associated with different graph content."
+                    )
+                    CreateVerification.UNKNOWN -> AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The graph entity create returned without a verifiable canonical record. Do not retry with a new execution key."
+                    )
+                }
             }
         }
     )
@@ -251,8 +271,18 @@ class IrminsulCapabilityToolRegistry(
                 val committed = createIdempotently({ repository.getProject(id) }, { repository.createProject(project) }) {
                     it.name == name && it.description == description && it.status == ProjectStatus.ACTIVE
                 }
-                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different project content.")
-                return success("Created or recovered the same project operation.", "project_id" to text(id), "name" to text(name))
+                return when (committed) {
+                    CreateVerification.VERIFIED -> success(
+                        "Created and independently verified the same project operation.",
+                        "project_id" to text(id), "name" to text(name)
+                    )
+                    CreateVerification.CONFLICT -> AssistantToolExecutionOutcome.Failure(
+                        "The idempotency key is already associated with different project content."
+                    )
+                    CreateVerification.UNKNOWN -> AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The project create returned without a verifiable canonical record. Do not retry with a new execution key."
+                    )
+                }
             }
         }
     )
@@ -304,8 +334,18 @@ class IrminsulCapabilityToolRegistry(
                 val committed = createIdempotently({ repository.getTask(id) }, { repository.createTask(task) }) {
                     it.projectId == projectId && it.title == title && it.description == description && it.priority == priority
                 }
-                if (!committed) return AssistantToolExecutionOutcome.Failure("The idempotency key is already associated with different task content.")
-                return success("Created or recovered the same task operation.", "task_id" to text(id), "project_id" to text(projectId))
+                return when (committed) {
+                    CreateVerification.VERIFIED -> success(
+                        "Created and independently verified the same task operation.",
+                        "task_id" to text(id), "project_id" to text(projectId)
+                    )
+                    CreateVerification.CONFLICT -> AssistantToolExecutionOutcome.Failure(
+                        "The idempotency key is already associated with different task content."
+                    )
+                    CreateVerification.UNKNOWN -> AssistantToolExecutionOutcome.OutcomeUnknown(
+                        "The task create returned without a verifiable canonical record. Do not retry with a new execution key."
+                    )
+                }
             }
         }
     )
@@ -814,15 +854,47 @@ class IrminsulCapabilityToolRegistry(
         ("irminsul-assistant-operation:" + identity.idempotencyKey).toByteArray(Charsets.UTF_8)
     ).toString()
 
+    private enum class CreateVerification { VERIFIED, CONFLICT, UNKNOWN }
+
+    /**
+     * A successful repository call is not itself proof of a committed canonical record.
+     * Always read back the stable ID and compare the full operation identity. Any read
+     * failure or missing postcondition after a write remains uncertain, never success.
+     */
     private suspend fun <T> createIdempotently(
         load: suspend () -> T?, create: suspend () -> Unit, matches: (T) -> Boolean
-    ): Boolean {
-        val existing = load()
-        if (existing != null) return matches(existing)
-        return try { create(); true } catch (error: Exception) {
-            val committed = load() ?: throw error
-            matches(committed)
+    ): CreateVerification {
+        val existing = try {
+            load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return CreateVerification.UNKNOWN
         }
+        if (existing != null) return if (matches(existing)) {
+            CreateVerification.VERIFIED
+        } else {
+            CreateVerification.CONFLICT
+        }
+
+        try {
+            create()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The write may have committed before the repository/provider failed.
+            // The canonical read below is the only acceptable way to resolve it.
+        }
+
+        val committed = try {
+            load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return CreateVerification.UNKNOWN
+        } ?: return CreateVerification.UNKNOWN
+
+        return if (matches(committed)) CreateVerification.VERIFIED else CreateVerification.CONFLICT
     }
 
     private abstract class BaseHandler : AssistantAsyncToolHandler {
