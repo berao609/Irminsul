@@ -273,6 +273,59 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun changedLocalAdapterVersionBlocksRecoveryBeforeFreshApproval() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var confirmationRequests = 0
+        var executions = 0
+        val changedHandler = object : AssistantDurableAsyncToolHandler {
+            override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "irminsul.project.task.create"
+            override val effectAdapterVersion = "3"
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) = AssistantToolStateValidation.Valid
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Create task."
+            override fun execute(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) = AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                executions++
+                return AssistantToolExecutionOutcome.Success("unexpected")
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(listOf(
+            AssistantToolRegistration(
+                AssistantToolDefinition(
+                    "project.task.create",
+                    "Create a task.",
+                    listOf(AssistantToolParameter("title", AssistantToolValueType.STRING)),
+                    AssistantToolRisk.REVERSIBLE
+                ),
+                changedHandler
+            )
+        )))
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher,
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            confirmationRequests++
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, confirmationRequests)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.RECOVERY_PENDING, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun uncertainExternalEffectIsNeverResumed() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep().copy(
