@@ -3960,3 +3960,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Tightened the second boundary as well: authorization is checked again immediately before an observation receipt (new or previously persisted) can advance an `OUTCOME_UNKNOWN` checkpoint. If authorization is revoked after receipt persistence, the receipt remains durable but the checkpoint stays unknown; after authorization is restored, the same receipt can be accepted without repeating the adapter observation.
 - Added a second adversarial regression for revocation between receipt persistence and checkpoint confirmation, including authorized receipt reuse with no second adapter call.
 - Follow-up commits: `a9f45d83d3ae863311fdbe146195ce82711b0428`, `4e1c3b336ba9f9e6e8005cc57e1aa510d97079c9`, `e42c9be783636f1ae58ade71c576d5e244549cce`.
+
+
+## Closed-loop verification for canonical task mutations — 2026-12-28
+
+- `project.task.update_status` now reads the canonical task after the idempotent repository mutation and compares the complete `ProjectTask` value with the expected postcondition. A failed read or mismatch returns `OUTCOME_UNKNOWN`; it never claims success from the write acknowledgement alone.
+- `project.task.undo_status` now performs the same exact canonical-state verification after both a new undo and an already-applied receipt. A missing/mismatched postcondition remains uncertain rather than falsely reporting restoration.
+- Added regressions for task-update postcondition mismatch, post-write read failure, and stale canonical state after an undo commit. Existing successful CAS/undo paths remain asserted.
+- These are repository-level closed-loop regressions; they do not replace physical-provider qualification.
+- Commits: `9ae5763116860b0d148feaace5b0593cd9fd7e95`, `7da50713d3031778723bf4cdca6c77ecdc805a55`, `d093d1c02b5073d817c9640530b452f32dd55705`, `efcfa8d72537b863b025d339d7a0e55deaed3076`.
