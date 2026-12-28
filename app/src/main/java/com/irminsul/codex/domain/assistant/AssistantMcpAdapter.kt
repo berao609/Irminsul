@@ -411,29 +411,42 @@ private class McpRemoteToolHandler(
     private suspend fun reconcile(
         invoker: AssistantMcpDurableToolInvoker,
         identity: AssistantToolExecutionIdentity
-    ): AssistantMcpEffectReconciliation = try {
-        kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
-            invoker.reconcileToolCall(
-                serverId,
-                remoteToolName,
-                com.irminsul.codex.domain.agent.AgentExternalEffectIdentity(
-                    runId = identity.runId,
-                    stepId = identity.stepId,
-                    callId = identity.callId,
-                    idempotencyKey = identity.idempotencyKey,
-                    toolName = "mcp.$serverId.${remoteToolName.lowercase(Locale.ROOT)}",
-                    argumentsSha256 = "0".repeat(64),
-                    adapterVersion = invoker.adapterVersion,
-                    resourceIdentitySha256 = identity.resourceIdentitySha256 ?: return@withTimeout AssistantMcpEffectReconciliation.Unknown
-                )
-            )
+    ): AssistantMcpEffectReconciliation {
+        val externalIdentity = toExternalEffectIdentity(invoker, identity)
+            ?: return AssistantMcpEffectReconciliation.Unknown
+        return try {
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                invoker.reconcileToolCall(serverId, remoteToolName, externalIdentity)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            AssistantMcpEffectReconciliation.Unknown
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            AssistantMcpEffectReconciliation.Unknown
         }
-    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-        AssistantMcpEffectReconciliation.Unknown
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        AssistantMcpEffectReconciliation.Unknown
+    }
+
+    private fun toExternalEffectIdentity(
+        invoker: AssistantMcpDurableToolInvoker,
+        identity: AssistantToolExecutionIdentity
+    ): com.irminsul.codex.domain.agent.AgentExternalEffectIdentity? {
+        val argumentsHash = identity.argumentsSha256 ?: return null
+        val resourceHash = identity.resourceIdentitySha256 ?: return null
+        val providerFingerprint = identity.providerConfigurationFingerprintSha256 ?: return null
+        val credentialGeneration = identity.credentialGenerationReference ?: return null
+        return com.irminsul.codex.domain.agent.AgentExternalEffectIdentity(
+            runId = identity.runId,
+            stepId = identity.stepId,
+            callId = identity.callId,
+            idempotencyKey = identity.idempotencyKey,
+            toolName = "mcp.$serverId.${remoteToolName.lowercase(Locale.ROOT)}",
+            argumentsSha256 = argumentsHash,
+            adapterVersion = invoker.adapterVersion,
+            resourceIdentitySha256 = resourceHash,
+            providerConfigurationFingerprintSha256 = providerFingerprint,
+            credentialGenerationReference = credentialGeneration
+        )
     }
 
     override suspend fun reconcileExternalEffect(
@@ -499,15 +512,15 @@ private class McpRemoteToolHandler(
         append('"')
         value.forEach { character ->
             when (character) {
-                '"' -> append("\\\\"")
-                '\\\\' -> append("\\\\\\\\")
-                '\\b' -> append("\\\\b")
-                '\\u000C' -> append("\\\\f")
-                '\\n' -> append("\\\\n")
-                '\\r' -> append("\\\\r")
-                '\\t' -> append("\\\\t")
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
                 else -> if (character.code < 0x20) {
-                    append("\\\\u")
+                    append("\\u")
                     append(character.code.toString(16).padStart(4, '0'))
                 } else append(character)
             }
