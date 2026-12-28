@@ -239,10 +239,9 @@ class AgentViewModel(
         _uiState.update { it.copy(runningAgentId = agent.id, message = null) }
         viewModelScope.launch {
             try {
+                // Keep the new run QUEUED until AssistantAgentOrchestrator claims its
+                // fencing lease and performs the owner-bound QUEUED -> RUNNING transition.
                 repository.createRun(run)
-                val startedAt = System.currentTimeMillis()
-                val running = run.copy(status = AgentRunStatus.RUNNING, startedAtEpochMillis = startedAt)
-                repository.updateRun(running)
                 reload()
                 val request = """
                     You are acting as the "${agent.name}" agent.
@@ -262,20 +261,26 @@ class AgentViewModel(
                     confirmationProvider = ::awaitToolConfirmation
                 )
                 val finishedAt = System.currentTimeMillis()
+                val currentRun = (repository as? AgentExecutionJournal)?.getRun(run.id)
+                    ?: error("The durable agent run disappeared before finalization.")
                 val terminal = when (result) {
                     is AssistantConversationResult.Success -> {
                         val answer = result.messages.filterIsInstance<AssistantConversationMessage.Assistant>()
                             .lastOrNull()?.text?.take(AgentRun.MAX_RESULT_CHARS)
                         if (answer.isNullOrBlank()) {
-                            running.copy(status = AgentRunStatus.FAILED,
+                            currentRun.copy(status = AgentRunStatus.FAILED,
                                 result = "The provider returned no complete text response.",
+                                startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
                                 finishedAtEpochMillis = finishedAt)
-                        } else running.copy(status = AgentRunStatus.COMPLETED,
-                            result = answer, finishedAtEpochMillis = finishedAt)
+                        } else currentRun.copy(status = AgentRunStatus.COMPLETED,
+                            result = answer,
+                            startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
+                            finishedAtEpochMillis = finishedAt)
                     }
-                    is AssistantConversationResult.Failure -> running.copy(
+                    is AssistantConversationResult.Failure -> currentRun.copy(
                         status = AgentRunStatus.FAILED,
                         result = result.message.take(AgentRun.MAX_RESULT_CHARS),
+                        startedAtEpochMillis = currentRun.startedAtEpochMillis ?: finishedAt,
                         finishedAtEpochMillis = finishedAt
                     )
                 }
