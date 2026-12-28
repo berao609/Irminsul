@@ -159,11 +159,19 @@ data class AssistantToolExecutionIdentity(
     val callId: String,
     val idempotencyKey: String,
     val resourceIdentitySha256: String? = null,
+    val argumentsSha256: String? = null,
+    val providerConfigurationFingerprintSha256: String? = null,
+    val credentialGenerationReference: String? = null,
     private val mutationBeforeImageRecorder: (suspend (String) -> Unit)? = null
 ) {
     init {
         require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank())
         require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        require(argumentsSha256 == null || argumentsSha256.matches(Regex("[0-9a-f]{64}")))
+        require(providerConfigurationFingerprintSha256 == null ||
+            providerConfigurationFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        require(credentialGenerationReference == null ||
+            credentialGenerationReference.matches(Regex("[0-9a-fA-F-]{36}")))
     }
 
     /** Persist the before-image before a supported local mutation is attempted. */
