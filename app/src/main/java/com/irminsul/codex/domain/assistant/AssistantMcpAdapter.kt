@@ -514,7 +514,7 @@ private class McpRemoteToolHandler(
         RecoveryArgumentsJson.encode(
             StructuredData.ObjectValue(
                 mapOf(
-                    "content" to StructuredData.ArrayValue(result.textContent.map(StructuredData::StringValue)),
+                    "content" to StructuredData.ArrayValue(result.textContent.map { StructuredData.StringValue(it) }),
                     "is_error" to StructuredData.BooleanValue(false)
                 )
             )
