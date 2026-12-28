@@ -125,6 +125,48 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun queuedRunCanEnterRunningOnlyUnderLeaseAndRetainsLeaseUntilTerminalCommit() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val queued = AgentRun(
+            id = "queued-to-running",
+            agentId = profile.id,
+            prompt = "Start under fenced ownership.",
+            status = AgentRunStatus.QUEUED,
+            createdAtEpochMillis = 200L
+        )
+        repository.createRun(queued)
+        val lease = requireNotNull(
+            repository.claimRunOwnership(
+                queued.id,
+                "assistant-start-owner-token-with-valid-length",
+                300L,
+                60_000L
+            )
+        )
+        val running = queued.copy(
+            status = AgentRunStatus.RUNNING,
+            startedAtEpochMillis = 301L
+        )
+
+        assertTrue(repository.updateRunOwned(running, lease, 302L))
+        assertEquals(running, repository.getRun(queued.id))
+        assertTrue("The lease must remain active for the orchestrator.", repository.isCurrentRunOwner(lease, 303L))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.updateRun(running.copy(result = "Unowned write attempt.")) }
+        }
+
+        val terminal = running.copy(
+            status = AgentRunStatus.COMPLETED,
+            result = "Finished under the same owner.",
+            finishedAtEpochMillis = 400L
+        )
+        assertTrue(repository.updateRunOwned(terminal, lease, 401L))
+        assertEquals(terminal, repository.getRun(queued.id))
+        assertFalse("Terminal commit must atomically release the lease.", repository.isCurrentRunOwner(lease, 402L))
+    }
+
+    @Test
     fun indexedRunStatusTamperingIsRejectedByAuthenticatedPayload() = runBlocking {
         val agent = agent()
         repository.createAgent(agent)
