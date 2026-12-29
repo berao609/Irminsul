@@ -2,6 +2,7 @@ package com.irminsul.codex.integration.agent
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Process
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -35,7 +36,9 @@ import com.irminsul.codex.domain.assistant.AssistantToolRisk
 import com.irminsul.codex.domain.assistant.AssistantToolStateValidation
 import com.irminsul.codex.domain.model.StructuredData
 import com.irminsul.codex.integration.security.AgentCipher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -180,8 +183,18 @@ class AgentExecutionProcessKillAcceptanceTest {
                     SEED_TIME + 2_005
                 )
             )
-            context.openFileOutput(PROCESS_ID_MARKER, Context.MODE_PRIVATE).use {
-                it.write(Process.myPid().toString().toByteArray(Charsets.UTF_8))
+            // Keep this exact checkpoint-writing process alive after the
+            // instrumentation runner exits. The foreground service runs in the
+            // target app process and records its PID from that process itself.
+            context.startForegroundService(
+                Intent(context, ProcessKillAcceptanceHoldService::class.java)
+            )
+            withTimeout(10_000) {
+                while (context.getFileStreamPath(PROCESS_ID_MARKER)
+                        .takeIf { it.isFile }?.readText()?.trim() != Process.myPid().toString()
+                ) {
+                    delay(50)
+                }
             }
         } finally {
             database.close()

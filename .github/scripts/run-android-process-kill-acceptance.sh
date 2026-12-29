@@ -34,12 +34,9 @@ run_phase "process-kill checkpoint preparation" \
   ./gradlew connectedDebugAndroidTest --no-daemon \
   "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#prepareBoundaries"
 
-# Re-open the app UI in the same process that wrote the checkpoints. A new PID
-# here means the setup process already died and cannot count as explicit kill evidence.
-if ! adb shell am start -W -n "$PACKAGE/.MainActivity"; then
-  record_failure "Could not launch the Irminsul activity before force-stop."
-fi
-
+# The setup test starts a short-lived foreground service in the app process.
+# It keeps the exact checkpoint-writing PID alive after the instrumentation
+# runner exits; launching an Activity here would create a different process.
 prepared_pid="$(adb shell run-as "$PACKAGE" cat "files/$PROCESS_ID_MARKER" 2>/dev/null | tr -d '\r' || true)"
 current_pid="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
 if [[ -z "$prepared_pid" || "$prepared_pid" != "$current_pid" ]]; then

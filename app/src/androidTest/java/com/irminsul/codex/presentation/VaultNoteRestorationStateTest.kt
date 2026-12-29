@@ -5,9 +5,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultRepository
 import com.irminsul.codex.domain.vault.VaultLocation
@@ -119,6 +122,9 @@ class VaultNoteRestorationStateTest {
             viewModel.uiState.value.providerStatus == VaultProviderStatus.AVAILABLE &&
                 !viewModel.uiState.value.isRefreshing
         }
+        // The vault header and cache controls precede the folder rows in the lazy list.
+        // Scroll the virtualized list to the actual folder item before clicking it.
+        composeRule.onNodeWithTag("vault-browser-list").performScrollToNode(hasText("Assistant"))
         composeRule.onNodeWithText("Assistant").performClick()
         composeRule.waitUntil(10_000) {
             viewModel.uiState.value.currentFolderPath == "Assistant"

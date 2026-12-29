@@ -42,8 +42,10 @@ class AssistantRecoveredExecutionCoordinator(
     private val dispatcher: AssistantToolDispatcher,
     private val authorizer: AssistantExecutionAuthorizer,
     private val clock: Clock = Clock.systemUTC(),
-    private val providerIdentityVerifier: suspend (AgentExecutionStep) -> Boolean = { false },
-    private val recoveryCapabilityVerifier: suspend (AgentExecutionStep) -> Boolean = { true }
+    private val recoveryCapabilityVerifier: suspend (AgentExecutionStep) -> Boolean = { true },
+    // Keep this verifier last: existing trailing-lambda callers must continue to
+    // bind to provider identity validation rather than silently changing meaning.
+    private val providerIdentityVerifier: suspend (AgentExecutionStep) -> Boolean = { false }
 ) {
     suspend fun resume(
         stepId: String,

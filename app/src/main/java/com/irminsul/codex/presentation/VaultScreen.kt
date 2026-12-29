@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
@@ -401,7 +402,8 @@ fun VaultScreen(
         return
     }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
+    LazyColumn(modifier.fillMaxSize().testTag("vault-browser-list"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(IrminsulSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(IrminsulSpacing.sm)) {
         item {
             Text("Vault", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
