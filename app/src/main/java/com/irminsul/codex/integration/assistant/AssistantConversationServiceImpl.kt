@@ -1015,24 +1015,26 @@ class AssistantConversationServiceImpl(
                             it.serverId == parts[1] && it.enabled
                         } ?: return false
                         val servers = mcpServerRepository ?: return false
-                        when (val serverAdmission = servers.withActiveConfiguration(expected) {
-                            grants.withActiveGrant(
+                        // Check the server configuration and grant independently. The registered
+                        // handler rechecks both under their active guards immediately before effects.
+                        val configurationAdmission = servers.withActiveConfiguration(expected) { true }
+                        if (configurationAdmission !is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ||
+                            configurationAdmission.value != true
+                        ) {
+                            false
+                        } else {
+                            when (val grantAdmission = grants.withActiveGrant(
                                 "mcp." + expected.serverId,
                                 MCP_CAPABILITY_VERSION,
                                 setOf(
                                     AssistantCapabilityPermission.NETWORK_ACCESS,
                                     AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
                                 )
-                            ) { true }
-                        }) {
-                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
-                                when (val grantAdmission = serverAdmission.value) {
-                                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
-                                        grantAdmission.value == true
-                                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
-                                    else -> false
-                                }
-                            com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                            ) { true }) {
+                                is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
+                                    grantAdmission.value == true
+                                com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                            }
                         }
                     }
                 }
