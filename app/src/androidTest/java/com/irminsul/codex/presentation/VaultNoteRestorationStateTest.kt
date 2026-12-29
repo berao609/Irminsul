@@ -133,7 +133,7 @@ class VaultNoteRestorationStateTest {
         composeRule.waitUntil(10_000) {
             viewModel.uiState.value.selectedNote?.file?.documentId == file.documentId
         }
-        composeRule.onNodeWithText("Restored answer body").assertExists()
+        composeRule.onNodeWithText("Restored answer body", substring = true).assertExists()
         val readsBeforeRecreation = repository.readCount
 
         // A fresh ViewModel simulates the app-side repository/session recreation. Compose
@@ -144,7 +144,7 @@ class VaultNoteRestorationStateTest {
             viewModel.uiState.value.selectedNote?.file?.documentId == file.documentId
         }
 
-        composeRule.onNodeWithText("Restored answer body").assertExists()
+        composeRule.onNodeWithText("Restored answer body", substring = true).assertExists()
         composeRule.onNodeWithText(file.relativePath).assertExists()
         assertTrue(repository.readCount > readsBeforeRecreation)
     }

@@ -30,17 +30,24 @@ run_phase "ordinary Android instrumentation suite" \
   ./gradlew connectedDebugAndroidTest --no-daemon \
   "-Pandroid.testInstrumentationRunnerArguments.notClass=$TEST_CLASS"
 
-run_phase "process-kill checkpoint preparation" \
-  ./gradlew connectedDebugAndroidTest --no-daemon \
-  "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS#prepareBoundaries"
+# Start the foreground service only after instrumentation has exited.
+# It creates Room checkpoints itself and persists its PID after the DB writes.
+service_component="$PACKAGE/com.irminsul.codex.integration.agent.ProcessKillAcceptanceHoldService"
+run_phase "start checkpoint-writing app service" \
+  adb shell am start-foreground-service -n "$service_component"
 
-# The setup test starts a short-lived foreground service in the app process.
-# It keeps the exact checkpoint-writing PID alive after the instrumentation
-# runner exits; launching an Activity here would create a different process.
-prepared_pid="$(adb shell run-as "$PACKAGE" cat "files/$PROCESS_ID_MARKER" 2>/dev/null | tr -d '\r' || true)"
-current_pid="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
-if [[ -z "$prepared_pid" || "$prepared_pid" != "$current_pid" ]]; then
-  record_failure "The checkpoint-writing app PID was not still alive before explicit force-stop."
+prepared_pid=""
+live_pids=""
+for attempt in {1..30}; do
+  prepared_pid="$(adb shell run-as "$PACKAGE" cat "files/$PROCESS_ID_MARKER" 2>/dev/null | tr -d '\r\n' || true)"
+  live_pids="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$prepared_pid" =~ ^[1-9][0-9]*$ ]] && [[ " $live_pids " == *" $prepared_pid "* ]]; then
+    break
+  fi
+  sleep 1
+done
+if [[ ! "$prepared_pid" =~ ^[1-9][0-9]*$ ]] || [[ " $live_pids " != *" $prepared_pid "* ]]; then
+  record_failure "Checkpoint-writing service PID was not alive: marker='$prepared_pid', package PIDs='$live_pids'."
 fi
 previous_pid="$prepared_pid"
 if [[ -z "$previous_pid" ]]; then
