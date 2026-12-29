@@ -1030,6 +1030,7 @@ class AssistantConversationServiceImpl(
                                     is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
                                         grantAdmission.value == true
                                     com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                                    else -> false
                                 }
                             com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
                         }
