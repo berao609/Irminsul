@@ -547,7 +547,8 @@ class AssistantRecoveredExecutionCoordinator(
 
     private suspend fun cancel(step: AgentExecutionStep, lease: AgentRunLease) {
         val latest = journal.getStep(step.id) ?: return
-        if (latest.status != AgentExecutionStepStatus.AWAITING_APPROVAL &&
+        if (latest.status != AgentExecutionStepStatus.RECOVERY_PENDING &&
+            latest.status != AgentExecutionStepStatus.AWAITING_APPROVAL &&
             latest.status != AgentExecutionStepStatus.APPROVED
         ) return
         journal.updateStepOwned(latest.copy(
