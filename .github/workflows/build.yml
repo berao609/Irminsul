@@ -252,7 +252,7 @@ jobs:
           # Keep instrumentation within 50 minutes so diagnostics, APK build,
           # signing, and artifact upload can finish inside the 60-minute job cap.
           # The job timeout remains the hard upper bound for every workflow step.
-          script: timeout --signal=TERM --kill-after=2m 50m ./gradlew connectedDebugAndroidTest --no-daemon
+          script: timeout --signal=TERM --kill-after=2m 50m bash .github/scripts/run-android-process-kill-acceptance.sh
 
       - name: Build Debug APK
         id: apk_build
