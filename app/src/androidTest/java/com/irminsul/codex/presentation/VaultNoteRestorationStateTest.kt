@@ -27,7 +27,7 @@ class VaultNoteRestorationStateTest {
     private val note = VaultFile(
         documentId = "provider-document-17",
         displayName = "Saved answer.md",
-        relativePath = "Assistant/Saved answer.md",
+        relativePath = "Saved answer.md",
         sizeBytes = 512L,
         lastModifiedMillis = 42L,
         isWritable = true
