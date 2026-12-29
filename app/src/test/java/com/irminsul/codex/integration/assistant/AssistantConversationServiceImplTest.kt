@@ -331,12 +331,12 @@ class AssistantConversationServiceImplTest {
         }
 
         assertEquals(
-            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.FAILED,
+            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED,
             result.status
         )
         assertTrue("A revoked grant must prevent the recovered project mutation.", projects.projects.isEmpty())
-        assertEquals(AgentExecutionStepStatus.FAILED, seededJournal.listSteps("recovery-revocation-run").single().status)
-        assertTrue(result.message.contains("permission is no longer active"))
+        assertEquals(AgentExecutionStepStatus.CANCELLED, seededJournal.listSteps("recovery-revocation-run").single().status)
+        assertTrue(result.message.contains("tool capability changed while approval was pending"))
     }
 
     @Test
