@@ -283,6 +283,26 @@ class RoomAgentRepository(
                 com.irminsul.codex.domain.agent.AgentRunStatus.INTERRUPTED.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name
             )) return@withContext null
+        if (run.status in setOf(
+                com.irminsul.codex.domain.agent.AgentRunStatus.FAILED.name,
+                com.irminsul.codex.domain.agent.AgentRunStatus.INTERRUPTED.name,
+                com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name
+            )
+        ) {
+            // Terminal runs are reclaimable only when a durable checkpoint still needs
+            // explicit recovery or independent reconciliation. A queued run interrupted
+            // before dispatch has nothing left to recover and must not acquire a new lease.
+            val hasRecoverableCheckpoint = dao.listExecutionSteps(
+                runId,
+                com.irminsul.codex.domain.agent.AgentExecutionJournal.MAX_PAGE_SIZE
+            ).asSequence()
+                .map(cipher::decryptExecutionStep)
+                .any {
+                    it.isRecoveryEligible ||
+                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                }
+            if (!hasRecoverableCheckpoint) return@withContext null
+        }
         val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
         val tokenHash = ownerToken.sha256Hex()
         dao.ensureRunOwnershipRow(runId)
