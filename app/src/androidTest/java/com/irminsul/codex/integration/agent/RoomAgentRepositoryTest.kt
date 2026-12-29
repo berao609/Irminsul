@@ -125,6 +125,46 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun interruptedRunCanBeReclaimedOnlyWhenARecoverableCheckpointExists() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val running = AgentRun(
+            id = "interrupted-with-recovery-step",
+            agentId = profile.id,
+            prompt = "Recover a durable local operation.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200L,
+            startedAtEpochMillis = 201L
+        )
+        repository.createRun(running)
+        val checkpoint = executionStep().copy(
+            id = "recoverable-checkpoint",
+            runId = running.id,
+            status = AgentExecutionStepStatus.RECOVERY_PENDING,
+            failureReason = "The process stopped before the local result was checkpointed.",
+            retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+            updatedAtEpochMillis = 301L
+        )
+        repository.createStep(checkpoint)
+        val interrupted = running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "The original process stopped.",
+            finishedAtEpochMillis = 302L
+        )
+        repository.updateRun(interrupted)
+
+        val recoveryLease = repository.claimRunOwnership(
+            runId = interrupted.id,
+            ownerToken = "valid-recovery-owner-token-for-checkpoint",
+            nowEpochMillis = 303L,
+            leaseDurationMillis = 60_000L
+        )
+
+        assertNotNull("A durable recoverable checkpoint must remain reclaimable.", recoveryLease)
+        assertEquals(interrupted.id, recoveryLease?.runId)
+    }
+
+    @Test
     fun queuedRunCanEnterRunningOnlyUnderLeaseAndRetainsLeaseUntilTerminalCommit() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
