@@ -42,7 +42,8 @@ class AssistantRecoveredExecutionCoordinator(
     private val dispatcher: AssistantToolDispatcher,
     private val authorizer: AssistantExecutionAuthorizer,
     private val clock: Clock = Clock.systemUTC(),
-    private val providerIdentityVerifier: suspend (AgentExecutionStep) -> Boolean = { false }
+    private val providerIdentityVerifier: suspend (AgentExecutionStep) -> Boolean = { false },
+    private val recoveryCapabilityVerifier: suspend (AgentExecutionStep) -> Boolean = { true }
 ) {
     suspend fun resume(
         stepId: String,
@@ -95,6 +96,10 @@ class AssistantRecoveredExecutionCoordinator(
         if (!dispatcher.isRecoveryHandlerCompatible(step) ||
             step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
         ) return blocked("The current tool handler no longer matches the persisted local-idempotency guarantee.")
+        if (!recoveryCapabilityVerifier(step)) {
+            cancel(step, lease)
+            return blocked("The tool capability is no longer granted; recovery was cancelled.")
+        }
 
         val call = AssistantToolCall(step.toolCallId, step.toolName, arguments)
         when (val authorization = authorizer.authorize()) {
@@ -151,7 +156,7 @@ class AssistantRecoveredExecutionCoordinator(
             )
         }
 
-        if (!dispatcher.isRecoveryHandlerCompatible(step)) {
+        if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
             cancel(awaiting, lease)
             return blocked("The tool capability changed while approval was pending.")
         }
@@ -161,6 +166,10 @@ class AssistantRecoveredExecutionCoordinator(
                 return blocked("Authorization changed while approval was pending: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
+        }
+        if (!recoveryCapabilityVerifier(step)) {
+            cancel(awaiting, lease)
+            return blocked("The tool capability changed while approval was pending.")
         }
 
         val approved = awaiting.copy(
@@ -182,7 +191,7 @@ class AssistantRecoveredExecutionCoordinator(
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
-        if (!dispatcher.isRecoveryHandlerCompatible(step)) {
+        if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
             cancel(approved, lease)
             return blocked("The tool capability changed before dispatch.")
         }
