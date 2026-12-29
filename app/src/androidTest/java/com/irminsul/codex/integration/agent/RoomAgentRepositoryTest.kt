@@ -165,6 +165,46 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun interruptedRunWithUnknownExternalOutcomeRemainsClaimableForReconciliation() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val running = AgentRun(
+            id = "interrupted-with-unknown-effect",
+            agentId = profile.id,
+            prompt = "Reconcile an external operation whose response was lost.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 400L,
+            startedAtEpochMillis = 401L
+        )
+        repository.createRun(running)
+        val checkpoint = executionStep().copy(
+            id = "unknown-external-checkpoint",
+            runId = running.id,
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost after dispatch.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            updatedAtEpochMillis = 402L
+        )
+        repository.createStep(checkpoint)
+        val interrupted = running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "The original process stopped with an unknown provider outcome.",
+            finishedAtEpochMillis = 403L
+        )
+        repository.updateRun(interrupted)
+
+        val reconciliationLease = repository.claimRunOwnership(
+            runId = interrupted.id,
+            ownerToken = "valid-external-reconciliation-owner",
+            nowEpochMillis = 404L,
+            leaseDurationMillis = 60_000L
+        )
+
+        assertNotNull("Unknown external effects must remain claimable for reconciliation, never replay.", reconciliationLease)
+        assertEquals(interrupted.id, reconciliationLease?.runId)
+    }
+
+    @Test
     fun queuedRunCanEnterRunningOnlyUnderLeaseAndRetainsLeaseUntilTerminalCommit() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
