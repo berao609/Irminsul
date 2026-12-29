@@ -117,7 +117,7 @@ class RoomAgentRepositoryTest {
         assertNull(
             repository.claimRunOwnership(
                 runId = queued.id,
-                ownerToken = "second-recovery-owner-token",
+                ownerToken = "second-recovery-owner-token-with-valid-length",
                 nowEpochMillis = 302L,
                 leaseDurationMillis = 60_000L
             )
