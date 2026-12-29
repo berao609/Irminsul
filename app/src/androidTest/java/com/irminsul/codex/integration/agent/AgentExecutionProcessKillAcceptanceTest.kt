@@ -66,6 +66,7 @@ class AgentExecutionProcessKillAcceptanceTest {
         context.deleteFile(PRE_DISPATCH_EFFECT_MARKER)
         context.deleteFile(POST_EFFECT_MARKER)
         context.deleteFile(POST_RECEIPT_EFFECT_MARKER)
+        context.deleteFile(PROCESS_ID_MARKER)
 
         val database = Room.databaseBuilder(
             context,
