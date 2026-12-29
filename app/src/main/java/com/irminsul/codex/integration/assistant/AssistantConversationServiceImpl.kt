@@ -290,7 +290,15 @@ class AssistantConversationServiceImpl(
         }
         val enabledIds = AssistantCapabilityRegistry(listOf(manifest), grants)
             .tools().definitions().mapTo(mutableSetOf()) { it.id }
-        val mcpRegistrations = buildMcpRegistrations()
+        val mcpConfigurations = try {
+            mcpServerRepository?.list().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val mcpRegistrations = buildMcpRegistrations(mcpConfigurations)
+        val coreToolIds = moduleRegistrations.mapTo(mutableSetOf()) { it.definition.id }
         val activeRegistrations = moduleRegistrations
             .filter { it.definition.id in enabledIds }
             .map { registration ->
@@ -301,7 +309,13 @@ class AssistantConversationServiceImpl(
             }
         val dispatcher = AssistantToolDispatcher(AssistantToolRegistry(mcpRegistrations + activeRegistrations), clock)
         return com.irminsul.codex.domain.assistant.AssistantRecoveredExecutionCoordinator(
-            journal, dispatcher, createAuthorizer(), clock
+            journal = journal,
+            dispatcher = dispatcher,
+            authorizer = createAuthorizer(),
+            clock = clock,
+            recoveryCapabilityVerifier = { step ->
+                isRecoveryCapabilityGranted(step.toolName, coreToolIds, mcpConfigurations)
+            }
         ).resume(
             stepId,
             AssistantToolExecutionPolicy(canExecuteActions = true),
@@ -973,7 +987,62 @@ class AssistantConversationServiceImpl(
      * Loads only explicitly granted MCP servers for this turn. The manifest and tool
      * metadata are rebuilt from the live server response; execution rechecks the grant.
      */
-    private suspend fun buildMcpRegistrations(): List<AssistantToolRegistration> {
+    private suspend fun isRecoveryCapabilityGranted(
+        toolId: String,
+        coreToolIds: Set<String>,
+        mcpConfigurations: List<AssistantMcpServerConfiguration>
+    ): Boolean {
+        val grants = capabilityGrantRepository ?: return false
+        return try {
+            when {
+                toolId in coreToolIds -> {
+                    when (val admission = grants.withActiveGrant(
+                        CORE_CAPABILITY_ID,
+                        CORE_CAPABILITY_VERSION,
+                        CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(toolId)
+                    ) { true }) {
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
+                            admission.value
+                        com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                    }
+                }
+                toolId.startsWith("mcp.") -> {
+                    val parts = toolId.split('.', limit = 3)
+                    if (parts.size != 3) {
+                        false
+                    } else {
+                        val expected = mcpConfigurations.firstOrNull {
+                            it.serverId == parts[1] && it.enabled
+                        } ?: return false
+                        val servers = mcpServerRepository ?: return false
+                        when (val serverAdmission = servers.withActiveConfiguration(expected) {
+                            grants.withActiveGrant(
+                                "mcp." + expected.serverId,
+                                MCP_CAPABILITY_VERSION,
+                                setOf(
+                                    AssistantCapabilityPermission.NETWORK_ACCESS,
+                                    AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+                                )
+                            ) { true }
+                        }) {
+                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
+                                serverAdmission.value is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*>
+                            com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                        }
+                    }
+                }
+                else -> false
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun buildMcpRegistrations(
+        serverConfigurations: List<AssistantMcpServerConfiguration>? = null
+    ): List<AssistantToolRegistration> {
         val repository = mcpServerRepository ?: return emptyList()
         val transport = mcpServerTransport ?: return emptyList()
         val grants = try {
@@ -983,7 +1052,7 @@ class AssistantConversationServiceImpl(
         } catch (_: Exception) {
             emptyList()
         }
-        val configurations = try {
+        val configurations = serverConfigurations ?: try {
             repository.list()
         } catch (cancelled: CancellationException) {
             throw cancelled
