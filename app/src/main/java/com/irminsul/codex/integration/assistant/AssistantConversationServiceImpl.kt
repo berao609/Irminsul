@@ -1001,8 +1001,8 @@ class AssistantConversationServiceImpl(
                         CORE_CAPABILITY_VERSION,
                         CORE_CAPABILITY_PERMISSIONS_FOR_TOOL(toolId)
                     ) { true }) {
-                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
-                            admission.value
+                        is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
+                            admission.value == true
                         com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
                     }
                 }
@@ -1025,8 +1025,12 @@ class AssistantConversationServiceImpl(
                                 )
                             ) { true }
                         }) {
-                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted ->
-                                serverAdmission.value is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*>
+                            is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
+                                when (val grantAdmission = serverAdmission.value) {
+                                    is com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Admitted<*> ->
+                                        grantAdmission.value == true
+                                    com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
+                                }
                             com.irminsul.codex.domain.assistant.AssistantCapabilityGrantAdmission.Denied -> false
                         }
                     }
