@@ -163,6 +163,9 @@ class AgentExecutionProcessKillAcceptanceTest {
                     receiptStep.providerConfigurationFingerprintSha256,
                 credentialGenerationReference = receiptStep.credentialGenerationReference
             )
+            context.openFileOutput(POST_RECEIPT_EFFECT_MARKER, Context.MODE_PRIVATE).use {
+                it.write("1".toByteArray(Charsets.UTF_8))
+            }
             repository.persistReconciliationReceipt(receipt, receiptLease, SEED_TIME + 2_004)
             val interruptedRun = repository.getRun(POST_RECEIPT_RUN_ID)
                 ?: error("The post-receipt run disappeared.")
@@ -177,9 +180,6 @@ class AgentExecutionProcessKillAcceptanceTest {
                     SEED_TIME + 2_005
                 )
             )
-            context.openFileOutput(POST_RECEIPT_EFFECT_MARKER, Context.MODE_PRIVATE).use {
-                it.write("1".toByteArray(Charsets.UTF_8))
-            }
             context.openFileOutput(PROCESS_ID_MARKER, Context.MODE_PRIVATE).use {
                 it.write(Process.myPid().toString().toByteArray(Charsets.UTF_8))
             }
@@ -251,6 +251,14 @@ class AgentExecutionProcessKillAcceptanceTest {
                 "process-kill-post-receipt-idempotency"
             )
             assertNotNull("The pre-kill reconciliation receipt must survive process death.", persistedReceipt)
+            assertEquals(
+                AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+                persistedReceipt?.outcome
+            )
+            assertEquals(
+                AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                repository.getStep(POST_RECEIPT_STEP_ID)?.status
+            )
             assertEquals(
                 "1",
                 context.getFileStreamPath(POST_RECEIPT_EFFECT_MARKER).readText()
