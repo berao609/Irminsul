@@ -119,6 +119,10 @@ class VaultNoteRestorationStateTest {
             viewModel.uiState.value.providerStatus == VaultProviderStatus.AVAILABLE &&
                 !viewModel.uiState.value.isRefreshing
         }
+        composeRule.onNodeWithText("Assistant").performClick()
+        composeRule.waitUntil(10_000) {
+            viewModel.uiState.value.currentFolderPath == "Assistant"
+        }
         composeRule.onNodeWithText(file.displayName).performClick()
         composeRule.waitUntil(10_000) {
             viewModel.uiState.value.selectedNote?.file?.documentId == file.documentId
