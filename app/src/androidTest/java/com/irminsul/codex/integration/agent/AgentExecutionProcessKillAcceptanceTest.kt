@@ -179,6 +179,9 @@ class AgentExecutionProcessKillAcceptanceTest {
             context.openFileOutput(POST_RECEIPT_EFFECT_MARKER, Context.MODE_PRIVATE).use {
                 it.write("1".toByteArray(Charsets.UTF_8))
             }
+            context.openFileOutput(PROCESS_ID_MARKER, Context.MODE_PRIVATE).use {
+                it.write(Process.myPid().toString().toByteArray(Charsets.UTF_8))
+            }
         } finally {
             database.close()
         }
@@ -193,9 +196,18 @@ class AgentExecutionProcessKillAcceptanceTest {
             .getString("previousProcessId")
             ?.toIntOrNull()
         assertNotNull("The CI process-kill script must supply the pre-kill PID.", previousProcessId)
+        val preparedProcessId = context.getFileStreamPath(PROCESS_ID_MARKER)
+            .takeIf { it.isFile }
+            ?.readText()
+            ?.toIntOrNull()
+        assertEquals(
+            "The CI driver must force-stop the same process that wrote the checkpoints.",
+            preparedProcessId,
+            previousProcessId
+        )
         assertNotEquals(
             "Recovery must execute in a newly created app process.",
-            previousProcessId,
+            preparedProcessId,
             Process.myPid()
         )
 
@@ -287,6 +299,7 @@ class AgentExecutionProcessKillAcceptanceTest {
             context.deleteFile(PRE_DISPATCH_EFFECT_MARKER)
             context.deleteFile(POST_EFFECT_MARKER)
             context.deleteFile(POST_RECEIPT_EFFECT_MARKER)
+            context.deleteFile(PROCESS_ID_MARKER)
         }
     }
 
@@ -417,6 +430,7 @@ class AgentExecutionProcessKillAcceptanceTest {
         private const val PRE_DISPATCH_EFFECT_MARKER = "process-kill-pre-dispatch.marker"
         private const val POST_EFFECT_MARKER = "process-kill-post-effect.marker"
         private const val POST_RECEIPT_EFFECT_MARKER = "process-kill-post-receipt.marker"
+        private const val PROCESS_ID_MARKER = "process-kill-setup.pid"
         private const val AGENT_ID = "agent-process-kill-acceptance"
         private const val PRE_DISPATCH_RUN_ID = "run-process-kill-pre-dispatch"
         private const val POST_EFFECT_RUN_ID = "run-process-kill-post-effect"
