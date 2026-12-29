@@ -305,6 +305,8 @@ class AssistantConversationServiceImplTest {
                         status = AgentExecutionStepStatus.RECOVERY_PENDING,
                         failureReason = "The original process stopped before its local write was confirmed.",
                         retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+                        effectAdapterId = "irminsul.project.create",
+                        effectAdapterVersion = "2",
                         createdAtEpochMillis = 3L,
                         updatedAtEpochMillis = 3L
                     ),
