@@ -214,7 +214,9 @@ class VaultNoteRestorationStateTest {
         }
         override suspend fun clearVault() { vault = null }
         override suspend fun listMarkdownFiles(): List<VaultFile> = listOf(file)
-        override suspend fun listFolders(): List<com.irminsul.codex.domain.vault.VaultFolder> = emptyList()
+        override suspend fun listFolders(): List<com.irminsul.codex.domain.vault.VaultFolder> = listOf(
+            com.irminsul.codex.domain.vault.VaultFolder(relativePath = "Assistant", displayName = "Assistant")
+        )
         override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
         override suspend fun readMarkdown(file: VaultFile): VaultNote {
             check(file.documentId == this.file.documentId)
