@@ -72,9 +72,61 @@ class AndroidVaultWriteRecoveryJournalTest {
         val verified = created.copy(state = "VERIFIED")
         reopened.writeOperationReceipt(verified)
         assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
-        val conflict = created.copy(state = "CONFLICT")
+        assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+
+        val conflictKey = key + "-conflict"
+        val conflictPrepared = prepared.copy(idempotencyKey = conflictKey)
+        reopened.writeOperationReceipt(conflictPrepared)
+        val creatingConflict = conflictPrepared.copy(state = "CREATING")
+        reopened.writeOperationReceipt(creatingConflict)
+        val conflict = creatingConflict.copy(documentId = "provider-conflict-42", state = "CONFLICT")
         reopened.writeOperationReceipt(conflict)
-        assertEquals(conflict, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
+        assertEquals(conflict, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(conflictKey))
+    }
+
+    @Test
+    fun operationReceiptCannotRollBackOrChangeMutationIdentity() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val key = "receipt-fence-" + System.currentTimeMillis()
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val prepared = VaultMutationReceipt(
+            key, "content://test.provider/tree/vault", "note.md",
+            "a".repeat(64), "b".repeat(64), "PREPARED", "c".repeat(64)
+        )
+        journal.writeOperationReceipt(prepared)
+        val verified = prepared.copy(state = "VERIFIED")
+        journal.writeOperationReceipt(verified)
+
+        try {
+            journal.writeOperationReceipt(prepared)
+            fail("A verified receipt must not roll back to PREPARED.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+
+        try {
+            journal.writeOperationReceipt(verified.copy(documentId = "different-note.md"))
+            fail("An idempotency key must not be rebound to another document.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The provider document identity changed for an existing vault mutation.",
+                expected.message
+            )
+        }
+
+        try {
+            journal.writeOperationReceipt(verified.copy(resourceIdentitySha256 = "d".repeat(64)))
+            fail("An idempotency key must not be rebound to another resource identity.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The idempotency key is already bound to a different vault mutation.",
+                expected.message
+            )
+        }
+        assertEquals(verified, journal.readOperationReceipt(key))
     }
 
 
