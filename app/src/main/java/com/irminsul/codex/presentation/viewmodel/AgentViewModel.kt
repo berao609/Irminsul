@@ -238,6 +238,7 @@ class AgentViewModel(
             AgentRunStatus.QUEUED, createdAtEpochMillis = now)
         _uiState.update { it.copy(runningAgentId = agent.id, message = null) }
         viewModelScope.launch {
+            var cancellationObserved = false
             try {
                 // Keep the new run QUEUED until AssistantAgentOrchestrator claims its
                 // fencing lease and performs the owner-bound QUEUED -> RUNNING transition.
@@ -314,6 +315,7 @@ class AgentViewModel(
                     it.copy(message = if (finalStatus == AgentRunStatus.COMPLETED) "Agent run completed." else "Agent run failed.")
                 }
             } catch (cancelled: CancellationException) {
+                cancellationObserved = true
                 throw cancelled
             } catch (_: Exception) {
                 try {
@@ -351,7 +353,9 @@ class AgentViewModel(
                 pendingToolConfirmation?.result?.cancel()
                 pendingToolConfirmation = null
                 _uiState.update { it.copy(runningAgentId = null, isSaving = false, pendingToolConfirmation = null) }
-                refresh()
+                // A cancellation can leave a QUEUED run for the next explicit recovery pass.
+                // Do not immediately classify that just-cancelled in-process run as an orphan.
+                if (!cancellationObserved) refresh()
             }
         }
     }
