@@ -990,7 +990,9 @@ class AndroidVaultRepository(
                 if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
                     throw VaultConflictException()
                 }
+                requireCurrentWritePermission(tree)
                 val sourceParentUri = resolveDirectory(tree, sourceParentPath)
+                requireCurrentWritePermission(tree)
                 val movedUri = DocumentsContract.moveDocument(
                     resolver, sourceUri, sourceParentUri, targetParentUri
                 ) ?: throw VaultStorageException("The storage provider could not move this note.")
@@ -1067,6 +1069,7 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        requireCurrentWritePermission(tree)
         val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
             ?: throw VaultStorageException("The storage provider could not rename this note.")
         val renamed = queryMetadata(renamedUri)
@@ -1119,6 +1122,7 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        requireCurrentWritePermission(tree)
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
@@ -1161,6 +1165,12 @@ class AndroidVaultRepository(
             currentId = directory.id
         }
         return DocumentsContract.buildDocumentUriUsingTree(tree, currentId)
+    }
+
+    private fun requireCurrentWritePermission(tree: Uri) {
+        if (!hasPersistedPermission(tree, write = true)) {
+            throw VaultStorageException("This vault is read-only or its write permission has expired.")
+        }
     }
 
     private fun selectedTree(write: Boolean): Uri {
