@@ -299,7 +299,6 @@ class AssistantConversationServiceImpl(
             emptyList()
         }
         val mcpRegistrations = buildMcpRegistrations(mcpConfigurations)
-        val coreToolIds = moduleRegistrations.mapTo(mutableSetOf()) { it.definition.id }
         val activeRegistrations = moduleRegistrations
             .filter { it.definition.id in enabledIds }
             .map { registration ->
@@ -354,6 +353,7 @@ class AssistantConversationServiceImpl(
             clock = clock,
             executionJournal = journal
         ).registrations()
+        val coreToolIds = moduleRegistrations.mapTo(mutableSetOf()) { it.definition.id }
         val manifest = AssistantCapabilityManifest(
             id = CORE_CAPABILITY_ID,
             displayName = "Irminsul core tools",
