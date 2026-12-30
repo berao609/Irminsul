@@ -117,6 +117,53 @@ class AgentExecutionOwnershipFailureAtomicityTest {
     }
 
     @Test
+    fun agentDeletionCannotCascadeAnActivelyOwnedRun() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+            val now = System.currentTimeMillis().coerceAtLeast(1L)
+            repository.createAgent(AgentProfile(
+                id = "agent-active-delete",
+                name = "Active run protection",
+                role = "Verify deletion fencing",
+                instructions = "Keep active execution history durable.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            ))
+            repository.createRun(AgentRun(
+                id = "run-active-delete",
+                agentId = "agent-active-delete",
+                prompt = "Keep this active run intact.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = now,
+                startedAtEpochMillis = now
+            ))
+            val lease = repository.claimRunOwnership(
+                "run-active-delete",
+                "worker-token-active-delete-000000001",
+                now + 1,
+                60_000
+            ) ?: error("Could not claim the run for the deletion regression.")
+
+            assertThrows(Exception::class.java) {
+                runBlocking { repository.deleteAgent("agent-active-delete") }
+            }
+            assertEquals("agent-active-delete", database.agentDao().getAgent("agent-active-delete")?.id)
+            assertEquals(AgentRunStatus.RUNNING, repository.getRun("run-active-delete")?.status)
+
+            assertTrue(repository.releaseRunOwnership(lease, now + 2))
+            repository.deleteAgent("agent-active-delete")
+            assertNull(database.agentDao().getAgent("agent-active-delete"))
+            assertNull(repository.getRun("run-active-delete"))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun databaseFailuresNeverPartiallyClaimRenewCheckpointReceiptOrFinalizeRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
