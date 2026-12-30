@@ -4084,3 +4084,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Moves now run the same exact-byte recovery check used by rename and delete before provider metadata checks or mutation. Ambiguous content remains untouched and blocks the move.
 - Added an Android provider regression with an ambiguous partial revision. It verifies that the move call is never dispatched and the encrypted recovery record remains present.
 - Verification for this new head is pending. No local Gradle or physical-provider result is claimed.
+
+## Terminal ownership cleanup fencing — 2026-12-30
+
+- The public terminal-run cleanup path reused a DAO update that cleared the owner token without checking who currently held the lease. A stale cleanup could therefore revoke a successor worker's live recovery lease after takeover.
+- Separated owner-authorized terminal finalization (still atomic with run status update) from cleanup-only metadata normalization. The cleanup query now requires the ownership row to already be unowned and cannot clear a live or expired-but-not-yet-replaced token.
+- Added an Android Room regression: terminalize a run with an unresolved external checkpoint, claim it with a successor worker, invoke stale terminal cleanup, and verify the successor lease remains current.
+- Verification for this head is pending; no local Android instrumentation result is claimed.
