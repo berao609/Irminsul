@@ -141,11 +141,12 @@ class AndroidVaultRepositoryWriteFailureTest {
             writeBytes(ambiguous)
         }
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val moveDocumentId = "move-recovery-document"
         val journal = AndroidVaultWriteRecoveryJournal(context)
-        journal.clear(tree.toString(), DOCUMENT_ID)
+        journal.clear(tree.toString(), moveDocumentId)
         journal.write(
             tree.toString(),
-            DOCUMENT_ID,
+            moveDocumentId,
             VaultWriteRecoveryRecord(
                 expectedRevision = VaultContentRevision.from(original),
                 replacementRevision = VaultContentRevision.from(replacement),
@@ -153,24 +154,28 @@ class AndroidVaultRepositoryWriteFailureTest {
                 replacementBytes = replacement
             )
         )
-        val provider = MoveRecoveryGuardProvider(file)
+        val provider = MoveRecoveryGuardProvider(file, moveDocumentId)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
         context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE).edit()
             .putString("selected_vault_tree_uri", tree.toString()).commit()
         val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
-        val note = vaultFile(ambiguous.size)
+        val note = vaultFile(ambiguous.size).copy(documentId = moveDocumentId)
 
-        assertThrows(VaultStorageException::class.java) {
-            runBlocking {
-                repository.moveMarkdown(note, VaultContentRevision.from(ambiguous), "target")
+        try {
+            assertThrows(VaultStorageException::class.java) {
+                runBlocking {
+                    repository.moveMarkdown(note, VaultContentRevision.from(ambiguous), "target")
+                }
             }
-        }
 
-        assertEquals("The provider move must not run while the write journal is unresolved.", 0, provider.moveCount)
-        assertArrayEquals(ambiguous, file.readBytes())
-        assertTrue(journal.read(tree.toString(), DOCUMENT_ID) != null)
-        file.delete()
+            assertEquals("The provider move must not run while the write journal is unresolved.", 0, provider.moveCount)
+            assertArrayEquals(ambiguous, file.readBytes())
+            assertTrue(journal.read(tree.toString(), moveDocumentId) != null)
+        } finally {
+            journal.clear(tree.toString(), moveDocumentId)
+            file.delete()
+        }
         Unit
     }
 
@@ -201,7 +206,8 @@ class AndroidVaultRepositoryWriteFailureTest {
     }
 
     private class MoveRecoveryGuardProvider(
-        private val file: File
+        private val file: File,
+        private val documentId: String
     ) : ContentProvider() {
         var moveCount = 0
             private set
@@ -227,7 +233,7 @@ class AndroidVaultRepositoryWriteFailureTest {
                 val parentId = uri.pathSegments.getOrNull(uri.pathSegments.lastIndex - 1)
                 return MatrixCursor(columns).apply {
                     if (parentId == "root") {
-                        addRow(row(DOCUMENT_ID, "note.md", "text/markdown",
+                        addRow(row(documentId, "note.md", "text/markdown",
                             DocumentsContract.Document.FLAG_SUPPORTS_WRITE or
                                 DocumentsContract.Document.FLAG_SUPPORTS_MOVE))
                         addRow(row("target", "target", DocumentsContract.Document.MIME_TYPE_DIR,
@@ -242,7 +248,7 @@ class AndroidVaultRepositoryWriteFailureTest {
                         DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                     "target" -> addRow(row("target", "target", DocumentsContract.Document.MIME_TYPE_DIR,
                         DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
-                    DOCUMENT_ID -> addRow(row(DOCUMENT_ID, "note.md", "text/markdown",
+                    documentId -> addRow(row(documentId, "note.md", "text/markdown",
                         DocumentsContract.Document.FLAG_SUPPORTS_WRITE or
                             DocumentsContract.Document.FLAG_SUPPORTS_MOVE))
                 }
