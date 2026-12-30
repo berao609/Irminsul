@@ -80,11 +80,14 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceOutcome
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 import com.irminsul.codex.integration.retrieval.VaultRetrievalProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -112,6 +115,34 @@ class AssistantConversationServiceImplTest {
             .filterIsInstance<AssistantConversationMessage.Assistant>()
             .single().text
         assertEquals("Unsupported claim [unverified citation].", answer)
+    }
+
+    @Test
+    fun chatFinalizationUsesLeaseRenewedDuringLongProviderWait() = runTest {
+        val clock = MutableClock(1_000L)
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var executionJournal: FakeAgentExecutionJournal
+        val service = createService(
+            clock = clock,
+            onPersistenceCreated = { agents, journal ->
+                agentRepository = agents
+                executionJournal = journal
+            }
+        ) {
+            clock.nowEpochMillis = 21_000L
+            delay(21_000L)
+            success()
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Wait for a long-running provider response.")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val run = agentRepository.listRuns(agentId = null, limit = 10).single()
+        assertEquals(AgentRunStatus.COMPLETED, run.status)
+        assertEquals(2, executionJournal.ownedRunUpdateCountsByRun[run.id])
     }
 
     @Test
@@ -1286,6 +1317,7 @@ class AssistantConversationServiceImplTest {
         provideDurableExecution: Boolean = true,
         selectedDocumentIds: () -> Set<String> = { emptySet() },
         onPersistenceCreated: suspend (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
+        clock: Clock = Clock.systemUTC(),
         transport: (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
@@ -1304,6 +1336,7 @@ class AssistantConversationServiceImplTest {
             credentials,
             memoryRepository,
             factory,
+            clock = clock,
             knowledgeGraphRepository = knowledgeGraphRepository,
             retrievalService = retrievalService,
             projectRepository = projectRepository,
@@ -1315,6 +1348,13 @@ class AssistantConversationServiceImplTest {
             agentRepository = agentRepository.takeIf { provideDurableExecution },
             selectedDocumentIds = selectedDocumentIds
         )
+    }
+
+    private class MutableClock(var nowEpochMillis: Long) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId): Clock = this
+        override fun instant() = Instant.ofEpochMilli(nowEpochMillis)
+        override fun millis() = nowEpochMillis
     }
 
     private class FakeAgentRepository : AgentRepository {
@@ -1378,6 +1418,7 @@ class AssistantConversationServiceImplTest {
         ): AgentRunLease? {
             val current = leases[lease.runId] ?: return null
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= nowEpochMillis) return null
             return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
                 expiresAtEpochMillis = Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[lease.runId] = it }
@@ -1385,6 +1426,7 @@ class AssistantConversationServiceImplTest {
         override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
             val current = leases[lease.runId] ?: return false
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
             leases.remove(lease.runId)
             return true
@@ -1411,7 +1453,9 @@ class AssistantConversationServiceImplTest {
 
         override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
             leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
-                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+                it.fencingGeneration == lease.fencingGeneration &&
+                it.heartbeatAtEpochMillis == lease.heartbeatAtEpochMillis &&
+                it.expiresAtEpochMillis > nowEpochMillis } == true
         override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
             leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
                 ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
