@@ -207,9 +207,16 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     ): Boolean {
         if (previous == next) return true
         return when (previous.state) {
-            "PREPARED" -> next.state == "CREATING" || next.state == "VERIFIED"
-            "CREATING" -> next.state == "CREATED" || next.state == "CONFLICT"
-            "CREATED" -> next.state == "VERIFIED" || next.state == "CONFLICT"
+            "PREPARED" ->
+                (next.state == "CREATING" && previous.documentId == "PENDING") ||
+                    (next.state == "VERIFIED" && previous.documentId != "PENDING")
+            "CREATING" ->
+                next.documentId != "PENDING" &&
+                    next.state in setOf("CREATED", "CONFLICT")
+            "CREATED" ->
+                previous.documentId != "PENDING" &&
+                    next.documentId == previous.documentId &&
+                    next.state in setOf("VERIFIED", "CONFLICT")
             "VERIFIED", "CONFLICT" -> false
             else -> false
         }
