@@ -142,6 +142,9 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
                 .put("resourceIdentitySha256", record.resourceIdentitySha256 ?: JSONObject.NULL)
                 .toString().toByteArray(StandardCharsets.UTF_8)
+            require(payload.size + IV_BYTES + TAG_BYTES <= MAX_RECEIPT_BYTES) {
+                "The encrypted vault operation receipt exceeds its storage budget."
+            }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             cipher.updateAAD(operationAad(record.idempotencyKey))
@@ -189,8 +192,9 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     }
 
     private fun validateOperationReceipt(record: VaultMutationReceipt) {
-        require(record.idempotencyKey.isNotBlank())
-        require(record.treeUri.isNotBlank() && record.documentId.isNotBlank())
+        require(record.idempotencyKey.isNotBlank() && record.idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_CHARS)
+        require(record.treeUri.isNotBlank() && record.treeUri.length <= MAX_PROVIDER_IDENTITY_CHARS)
+        require(record.documentId.isNotBlank() && record.documentId.length <= MAX_PROVIDER_IDENTITY_CHARS)
         require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
         require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
         require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
@@ -297,6 +301,8 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         const val MAX_NOTE_BYTES = 2 * 1024 * 1024
         const val MAX_JOURNAL_BYTES = 5 * 1024 * 1024
         const val MAX_RECEIPT_BYTES = 64 * 1024
+        const val MAX_IDEMPOTENCY_KEY_CHARS = 512
+        const val MAX_PROVIDER_IDENTITY_CHARS = 8 * 1024
         val LOCK = Any()
     }
 }
