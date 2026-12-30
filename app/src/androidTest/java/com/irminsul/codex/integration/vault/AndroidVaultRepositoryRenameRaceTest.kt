@@ -277,6 +277,38 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun providerMoveIsAcceptedWhenBothFolderPostconditionsAreVerified() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            directories["destination-id"] = "destination"
+            completeMoveOnCall = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        val moved = repository.moveMarkdown(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), "destination"
+        )
+
+        assertEquals("destination/$ORIGINAL_NAME", moved.relativePath)
+        assertEquals(TARGET_ID, moved.documentId)
+        assertEquals(1, provider.moveCount)
+        assertTrue(provider.movedToDestination)
+    }
+
+    @Test
     fun providerMoveAcknowledgementWithoutDestinationPlacementIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
@@ -351,6 +383,8 @@ class AndroidVaultRepositoryRenameRaceTest {
             private set
         var moveCount = 0
             private set
+        var completeMoveOnCall: Boolean = false
+        var movedToDestination: Boolean = false
         var deleteCount = 0
             private set
         var acknowledgeDeleteWithoutRemoving: Boolean = false
@@ -375,11 +409,15 @@ class AndroidVaultRepositoryRenameRaceTest {
             if (uri.pathSegments.lastOrNull() == "children") {
                 val parentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
                 if (parentId == "root") {
-                    children.forEach { (id, name) -> cursor.addRow(row(id, name)) }
+                    children.forEach { (id, name) ->
+                        if (!movedToDestination || id != TARGET_ID) cursor.addRow(row(id, name))
+                    }
                     directories.forEach { (id, name) ->
                         cursor.addRow(row(id, name, DocumentsContract.Document.MIME_TYPE_DIR,
                             DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                     }
+                } else if (parentId == "destination-id" && movedToDestination) {
+                    children[TARGET_ID]?.let { cursor.addRow(row(TARGET_ID, it)) }
                 }
                 return cursor
             }
@@ -413,6 +451,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 moveCount++
                 val source = extras?.getParcelable<Uri>(EXTRA_URI)
                     ?: throw IllegalArgumentException("Missing source document URI.")
+                if (completeMoveOnCall) movedToDestination = true
                 return Bundle().apply { putParcelable(EXTRA_URI, source) }
             }
             if (method != METHOD_RENAME_DOCUMENT) return super.call(method, arg, extras)
