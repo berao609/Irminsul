@@ -346,6 +346,7 @@ class AgentViewModel(
                         }
                     }
                 } catch (cancelled: CancellationException) {
+                    cancellationObserved = true
                     throw cancelled
                 } catch (_: Exception) { }
                 _uiState.update { it.copy(error = "Agent run could not be completed or saved.") }
