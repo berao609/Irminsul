@@ -591,7 +591,14 @@ class AssistantConversationServiceImpl(
             ).let { rawResult ->
                 val result = validateCitationMarkers(rawResult, context)
                 val lifecycleRun = ownedChatRun?.run ?: executionRunId?.let { executionJournal?.getRun(it) }
-                lifecycleRun?.let { finishChatRun(it, result, lease = acquiredExecutionLease) }
+                lifecycleRun?.let {
+                    finishChatRun(
+                        it,
+                        result,
+                        lease = acquiredExecutionLease,
+                        onLeaseRenewed = { acquiredExecutionLease = it }
+                    )
+                }
                 result
             }
         } catch (cancelled: CancellationException) {
@@ -619,7 +626,8 @@ class AssistantConversationServiceImpl(
                                         "The chat turn was cancelled. Any dispatched external effect without a verified receipt remains uncertain."
                                     ),
                                     AgentRunStatus.CANCELLED,
-                                    leaseToRelease
+                                    leaseToRelease,
+                                    onLeaseRenewed = { leaseToRelease = it }
                                 )
                             } finally {
                                 ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
@@ -647,7 +655,12 @@ class AssistantConversationServiceImpl(
                     var leaseToRelease = lease
                     try {
                         leaseToRelease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
-                        finishChatRun(run, failure, lease = leaseToRelease)
+                        finishChatRun(
+                            run,
+                            failure,
+                            lease = leaseToRelease,
+                            onLeaseRenewed = { leaseToRelease = it }
+                        )
                     } finally {
                         ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
                     }
@@ -824,7 +837,8 @@ class AssistantConversationServiceImpl(
         run: AgentRun,
         result: AssistantConversationResult,
         terminalOverride: AgentRunStatus? = null,
-        lease: AgentRunLease? = null
+        lease: AgentRunLease? = null,
+        onLeaseRenewed: ((AgentRunLease) -> Unit)? = null
     ) {
         val repository = agentRepository ?: return
         val ownership = executionJournal as? AgentRunOwnershipRepository
@@ -834,11 +848,13 @@ class AssistantConversationServiceImpl(
                 while (isActive) {
                     delay(CHAT_RUN_LEASE_HEARTBEAT_INTERVAL_MILLIS)
                     val current = ownedLease ?: break
-                    ownedLease = ownership.renewRunOwnership(
+                    val renewed = ownership.renewRunOwnership(
                         current,
                         clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis),
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: error("The run lease was lost during finalization.")
+                    ownedLease = renewed
+                    onLeaseRenewed?.invoke(renewed)
                 }
             }
         } else null
@@ -913,9 +929,10 @@ class AssistantConversationServiceImpl(
             ACTIVE_CHAT_RUN_IDS.remove(run.id)
         }
         } finally {
-            finalizationHeartbeat?.cancel()
-            if (ownedLease != null && !currentCoroutineContext().isActive) {
-                withContext(NonCancellable) {
+            val parentActive = currentCoroutineContext().isActive
+            withContext(NonCancellable) {
+                finalizationHeartbeat?.cancelAndJoin()
+                if (ownedLease != null && !parentActive) {
                     ownership?.releaseRunOwnership(
                         ownedLease!!,
                         clock.millis().coerceAtLeast(ownedLease!!.heartbeatAtEpochMillis)
