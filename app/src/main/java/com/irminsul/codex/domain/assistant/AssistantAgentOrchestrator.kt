@@ -53,6 +53,9 @@ data class AssistantAgentRequest(
         require(initialExecutionLease == null || initialExecutionLease.runId == executionRunId) {
             "The initial execution lease must belong to the supplied run."
         }
+        require(onExecutionLeaseRenewed == null || onExecutionLeaseAcquired != null) {
+            "A renewed lease callback requires the initial lease callback."
+        }
         require(maxToolCalls in 0..AssistantTransportRequest.MAX_MAX_TOOL_CALLS) {
             "Tool call limit is outside the supported range."
         }
@@ -363,11 +366,19 @@ class AssistantAgentOrchestrator(
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
-                            withCurrentExecutionLease { lease -> executionJournal!!.createStepOwned(step, lease, clock.millis().coerceAtLeast(0)) }
+                            withCurrentExecutionLease { lease ->
+                                executionJournal!!.createStepOwned(
+                                    step, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                )
+                            }
                             checkpoint = step
                             if (requiresApproval) {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.AWAITING_APPROVAL)
-                                withCurrentExecutionLease { lease -> executionJournal!!.updateStepOwned(checkpoint!!, lease, clock.millis().coerceAtLeast(0)) }
+                                withCurrentExecutionLease { lease ->
+                                    executionJournal!!.updateStepOwned(
+                                        checkpoint!!, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                    )
+                                }
                             } else {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
                                 withCurrentExecutionLease { lease ->
