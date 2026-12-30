@@ -4055,9 +4055,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 ## Recovery authorization and vault mutation receipt integrity — 2026-12-30
 
 - Recovery now has explicit regression coverage for capability revocation while fresh approval is pending and at the final pre-dispatch boundary. Both cases must cancel the checkpoint and prevent the adapter from running.
-- The encrypted vault mutation journal now binds each idempotency key to one tree, document identity, expected/replacement revisions, and resource identity. Receipt states advance only through the supported monotonic transitions; verified and conflict outcomes cannot be rewritten.
+- The encrypted vault mutation journal now binds each idempotency key to one tree, document identity, expected/replacement revisions, and resource identity. Receipt states advance only through supported monotonic transitions; verified and conflict outcomes cannot be rewritten.
 - The create flow permits the documented `PENDING` to provider document-ID transition only when a `CREATING` receipt advances to `CREATED` or `CONFLICT`. Other document identity changes fail closed.
-- Added Android instrumentation regressions for receipt rollback, resource/document rebinding, and the create-conflict transition.
-- Implementation commits: `02f9bafe7c01d3972348a1f21ed3db3b4eda90d6`, `95b71ad77bf0da18164dee71a8dd929f1e86e339`, `9c7b5640749f836cd4ee80899db8768c3270bc4d`.
-- Verification: exact-head CI has not yet started for the latest commit. No local Gradle, emulator, or physical-device result is claimed.
+- Receipt metadata has explicit bounds for idempotency keys, provider identities, and encrypted payload size. Oversized records fail before writing.
+- Added Android instrumentation regressions for receipt rollback, resource/document rebinding, create-conflict transitions, and oversized metadata. Added recovery tests for capability revocation during approval and at the final pre-dispatch boundary.
+- Implementation commits: `02f9bafe7c01d3972348a1f21ed3db3b4eda90d6`, `95b71ad77bf0da18164dee71a8dd929f1e86e339`, `9c7b5640749f836cd4ee80899db8768c3270bc4d`, `d3c415c156c766b1f774604aedfa3fc6cd4018dd`, `48c90fde03ac0ed5bd494df042ce6ef31851f667`, `6158c2bf337c72a9d488da624edb8d02d4e2cc2a`.
+- Verification: latest exact-head CI is pending/running. No local Gradle, emulator, or physical-device result is claimed.
 - Remaining: execute the Android regression suite, then continue physical process-kill and real local/cloud-backed Storage Access Framework provider acceptance.
