@@ -75,7 +75,7 @@ class AndroidVaultWriteRecoveryJournalTest {
         assertEquals(verified, AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key))
 
         val conflictKey = key + "-conflict"
-        val conflictPrepared = prepared.copy(idempotencyKey = conflictKey)
+        val conflictPrepared = prepared.copy(idempotencyKey = conflictKey, documentId = "PENDING")
         reopened.writeOperationReceipt(conflictPrepared)
         val creatingConflict = conflictPrepared.copy(state = "CREATING")
         reopened.writeOperationReceipt(creatingConflict)
