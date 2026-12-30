@@ -255,7 +255,9 @@ class AssistantRecoveredExecutionCoordinator(
             executionIdentity = executionIdentity(executing, lease),
             requireFreshConfirmation = true,
             preDispatchGuard = {
-                recoveryCapabilityVerifier(step) && dispatcher.isRecoveryHandlerCompatible(step)
+                authorizer.authorize() is AssistantExecutionAuthorization.Allowed &&
+                    recoveryCapabilityVerifier(step) &&
+                    dispatcher.isRecoveryHandlerCompatible(step)
             }
         )
         val latest = journal.getStep(executing.id) ?: executing
