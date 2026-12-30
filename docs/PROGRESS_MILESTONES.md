@@ -4118,3 +4118,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Separated owner-authorized terminal finalization (still atomic with run status update) from cleanup-only metadata normalization. The cleanup query now requires the ownership row to already be unowned and cannot clear a live or expired-but-not-yet-replaced token.
 - Added an Android Room regression: terminalize a run with an unresolved external checkpoint, claim it with a successor worker, invoke stale terminal cleanup, and verify the successor lease remains current.
 - Verification for this head is pending; no local Android instrumentation result is claimed.
+
+## Vault delete postcondition verification — 2026-12-31
+
+- Markdown deletion now verifies that the provider no longer exposes the document after it acknowledges the delete request. A provider that reports success but leaves the note present cannot cause the repository to report successful deletion or discard its offline copy.
+- Added an Android provider regression that acknowledges deletion without removing the document and verifies that the operation fails closed while preserving the canonical note.
+- This readback detects a false-positive acknowledgement. It does not resolve an ambiguous provider timeout or prove deletion when the provider is unavailable; those outcomes remain uncertain and require durable delete reconciliation.
+- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
