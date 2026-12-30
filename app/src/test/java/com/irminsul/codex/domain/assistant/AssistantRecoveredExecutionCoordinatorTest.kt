@@ -756,6 +756,52 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun capabilityRevokedAfterReceiptPersistencePreventsCheckpointConfirmation() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        var capabilityChecks = 0
+        var observations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal = journal,
+            dispatcher = externalReconciliationDispatcher {
+                observations++
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    """{"provider_receipt":"durable-before-capability-revocation"}""",
+                    observedAtEpochMillis = 500
+                )
+            },
+            authorizer = AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC),
+            recoveryCapabilityVerifier = {
+                capabilityChecks++
+                capabilityChecks < 4
+            },
+            providerIdentityVerifier = { true }
+        )
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(4, capabilityChecks)
+        assertEquals(1, observations)
+        assertEquals(
+            AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            journal.getReconciliationReceipt(step.idempotencyKey)?.outcome
+        )
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun authorizationRevokedAfterReceiptPersistencePreventsCheckpointConfirmation() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",
