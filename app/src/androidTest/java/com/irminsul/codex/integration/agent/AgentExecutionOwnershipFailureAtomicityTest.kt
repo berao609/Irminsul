@@ -164,6 +164,74 @@ class AgentExecutionOwnershipFailureAtomicityTest {
     }
 
     @Test
+    fun agentDeletionCannotEraseUnknownExternalEffectAfterLeaseRelease() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+            val now = System.currentTimeMillis().coerceAtLeast(1L)
+            repository.createAgent(AgentProfile(
+                id = "agent-unknown-delete",
+                name = "Unknown effect protection",
+                role = "Preserve reconciliation evidence",
+                instructions = "An unresolved external effect must remain recoverable.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            ))
+            val run = AgentRun(
+                id = "run-unknown-delete",
+                agentId = "agent-unknown-delete",
+                prompt = "Preserve the unknown external effect.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = now,
+                startedAtEpochMillis = now
+            )
+            repository.createRun(run)
+            val lease = repository.claimRunOwnership(
+                run.id,
+                "worker-token-unknown-delete-000000001",
+                now + 1,
+                60_000
+            ) ?: error("Could not claim the run for the unresolved-effect deletion regression.")
+            val step = AgentExecutionStep(
+                id = "step-unknown-delete",
+                runId = run.id,
+                sequence = 0,
+                toolCallId = "call-unknown-delete",
+                idempotencyKey = "run-unknown-delete:0:call-unknown-delete",
+                toolName = "remote.document.publish",
+                argumentsJson = """{"document":"private-test-fixture"}""",
+                status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                failureReason = "The remote outcome was not observed.",
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                effectAdapterId = "test.remote.document",
+                effectAdapterVersion = "test-v1",
+                createdAtEpochMillis = now + 2,
+                updatedAtEpochMillis = now + 2
+            )
+            repository.createStepOwned(step, lease, now + 2)
+            val interrupted = run.copy(
+                status = AgentRunStatus.INTERRUPTED,
+                result = "The external effect remains unresolved.",
+                finishedAtEpochMillis = now + 3
+            )
+            assertTrue(repository.updateRunOwned(interrupted, lease, now + 3))
+            assertTrue(repository.releaseTerminalRunOwnership(run.id, now + 4))
+
+            assertThrows(Exception::class.java) {
+                runBlocking { repository.deleteAgent("agent-unknown-delete") }
+            }
+            assertEquals("agent-unknown-delete", database.agentDao().getAgent("agent-unknown-delete")?.id)
+            assertEquals(AgentRunStatus.INTERRUPTED, repository.getRun(run.id)?.status)
+            assertEquals(step, repository.getStep(step.id))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun databaseFailuresNeverPartiallyClaimRenewCheckpointReceiptOrFinalizeRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
