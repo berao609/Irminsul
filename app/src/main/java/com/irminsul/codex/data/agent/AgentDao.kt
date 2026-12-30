@@ -55,7 +55,7 @@ interface AgentDao {
                 )
           )
     """)
-    suspend fun deleteAgentIfNoActiveRunOwner(id: String, nowEpochMillis: Long): Int
+    suspend fun deleteAgentIfNoActiveOrUnresolvedExecution(id: String, nowEpochMillis: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRun(run: AgentRunRecord)
