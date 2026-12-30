@@ -97,6 +97,41 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun externalEditAfterRenamePreflightButBeforeDispatchBlocksRename() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val external = "# External edit after rename preflight.\n".toByteArray(Charsets.UTF_8)
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            externalBytesOnSecondRead = external
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        assertThrows(com.irminsul.codex.domain.vault.VaultConflictException::class.java) {
+            runBlocking {
+                repository.renameMarkdown(
+                    file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME
+                )
+            }
+        }
+        assertEquals(0, provider.renameCount)
+        assertEquals(2, provider.readCount)
+        assertTrue(provider.contentBytes.contentEquals(external))
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+    }
+
+    @Test
     fun revokedWritePermissionAfterMovePreflightPreventsProviderMutation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
