@@ -1508,7 +1508,8 @@ class AssistantConversationServiceImpl(
                     maxToolCalls = if (registrations.isEmpty()) 0 else MAX_TOOL_CALLS,
                     executionRunId = executionRunId,
                     initialExecutionLease = initialExecutionLease,
-                    onExecutionLeaseAcquired = onExecutionLeaseAcquired
+                    onExecutionLeaseAcquired = onExecutionLeaseAcquired,
+                    onExecutionLeaseRenewed = onExecutionLeaseAcquired
                 ),
                 onTextDelta = onTextDelta,
                 confirmationProvider = confirmationProvider
