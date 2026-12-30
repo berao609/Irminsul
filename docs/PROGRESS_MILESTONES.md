@@ -1,3 +1,13 @@
+## Owner-fenced execution-path audit — 2026-12-30
+
+- Auditing the production Room journal exposed an unowned checkpoint-insert path: legacy `createStep` validated that a run was RUNNING but did not reject an existing run-ownership lease. Unlike the owner-bound insert, the legacy path could therefore append a checkpoint after ownership had been claimed.
+- Replaced the unowned DAO insert with one conditional SQL insert that requires a RUNNING run and atomically rejects any existing ownership row. This closes the claim-vs-insert race; an application-side preflight check alone would not.
+- Added Android Room instrumentation coverage proving an unowned insert fails after lease claim, leaves no checkpoint behind, and the same checkpoint can then be inserted successfully with the active lease.
+- This is one corrected path, not completion of the full production execution-path audit. Remaining call sites and provider-specific execution paths still require review.
+- Verification is pending on the exact PR head.
+
+---
+
 ## Recovery receipt provider-identity revalidation — 2026-12-30
 
 - Found a fail-open reuse path: a previously persisted confirmed receipt was reusable when its provider-configuration fingerprint or credential-generation reference belonged to an older provider identity. The live provider verifier was also checked before lease acquisition but not again on the persisted-receipt reuse path before checkpoint confirmation.
