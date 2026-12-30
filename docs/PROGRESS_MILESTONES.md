@@ -4077,3 +4077,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 - Follow-up audit found two more cancellation-loss paths in the same ViewModel: recovered-step lookup ran outside its cleanup boundary, and optional history refresh used `runCatching`. Both now propagate cancellation. Recovered-step lookup is inside the `try/finally` so cancellation also clears the saving indicator. Added a regression for cancellation during the initial step lookup.
 - Follow-up implementation commits: `00ec5e7`, `c78a2dd`. Exact-head CI for the resulting code and documentation commits is pending.
+
+## Vault move recovery guard — 2026-12-30
+
+- The Markdown move path did not inspect the encrypted write-ahead journal before changing provider location. A note with ambiguous interrupted content could therefore be moved while its recovery record remained bound to the old document identity.
+- Moves now run the same exact-byte recovery check used by rename and delete before provider metadata checks or mutation. Ambiguous content remains untouched and blocks the move.
+- Added an Android provider regression with an ambiguous partial revision. It verifies that the move call is never dispatched and the encrypted recovery record remains present.
+- Verification for this new head is pending. No local Gradle or physical-provider result is claimed.
