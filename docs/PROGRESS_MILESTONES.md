@@ -4125,3 +4125,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added an Android provider regression that acknowledges deletion without removing the document and verifies that the operation fails closed while preserving the canonical note.
 - This readback detects a false-positive acknowledgement. It does not resolve an ambiguous provider timeout or prove deletion when the provider is unavailable; those outcomes remain uncertain and require durable delete reconciliation.
 - Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
+
+## Vault move destination verification — 2026-12-31
+
+- Markdown moves now verify that the returned provider document appears under the requested destination and no longer appears under the source folder.
+- Added an Android provider regression for a provider that acknowledges a move but returns the unchanged source document without placing it in the destination.
+- The check verifies the observed directory postcondition. It does not make SAF moves atomic or prove behavior for a provider that returns incomplete listings; provider qualification remains open.
+- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
