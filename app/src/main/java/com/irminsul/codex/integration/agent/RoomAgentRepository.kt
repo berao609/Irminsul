@@ -350,7 +350,7 @@ class RoomAgentRepository(
         releasedAtEpochMillis: Long
     ): Boolean = withContext(ioDispatcher) {
         require(runId.isNotBlank() && releasedAtEpochMillis >= 0)
-        dao.releaseTerminalRunOwnershipIfTerminal(runId, releasedAtEpochMillis) == 1
+        dao.releaseTerminalRunOwnershipIfUnowned(runId, releasedAtEpochMillis) == 1
     }
 
     override suspend fun releaseRunOwnership(
