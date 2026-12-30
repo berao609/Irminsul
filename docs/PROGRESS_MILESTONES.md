@@ -4138,6 +4138,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 ## Durable execution lease renewal propagation — 2026-12-31
 
 - Root cause: the agent heartbeat renewed the persisted Room lease but discarded the returned lease value. Subsequent owner-fenced checkpoint writes continued using the old heartbeat timestamp; the conversation lifecycle owner also retained that stale lease for terminal finalization.
-- The orchestrator now serializes heartbeat renewal and all owner-bound writes through one lease mutex, retains the newest fencing lease, and supplies the refreshed lease to the lifecycle owner. Failure/cancellation cleanup joins the heartbeat before releasing the latest lease.
+- The orchestrator now serializes heartbeat renewal and all owner-bound writes through one lease mutex, retains the newest fencing lease, and supplies the refreshed lease to the lifecycle owner. Chat finalization also propagates its own lease renewals back to the caller and joins its heartbeat on every exit, so fallback recovery never relies on a stale pre-renewal lease. Failure/cancellation cleanup releases only the latest lease.
 - Added a regression with a strict heartbeat-fenced fake journal and a provider wait spanning the 20-second heartbeat interval. It verifies a subsequent checkpoint succeeds, the pre-renewal lease is rejected, and the refreshed lease can finalize the run.
 - Verification: implementation and regression reviewed. Exact-head Android unit/instrumentation and CodeQL checks are pending; no pass is claimed.
