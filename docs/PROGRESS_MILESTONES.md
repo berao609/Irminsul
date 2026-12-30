@@ -4059,7 +4059,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The create flow permits the documented `PENDING` to provider document-ID transition only when a `CREATING` receipt advances to `CREATED` or `CONFLICT`. Other document identity changes fail closed.
 - Receipt metadata has explicit bounds for idempotency keys, provider identities, and encrypted payload size. Oversized records fail before writing.
 - Added Android instrumentation regressions for receipt rollback, resource/document rebinding, create-conflict transitions, and oversized metadata. Added recovery tests for capability revocation during approval and at the final pre-dispatch boundary.
-- Provider fallback and rollback paths now propagate coroutine cancellation. Cleanup after a cancelled folder/note create runs in a non-cancellable section, then rethrows the original cancellation; ordinary cleanup failures remain best effort.
+- Provider fallback and rollback paths now propagate coroutine cancellation. Folder cleanup after cancellation runs in a non-cancellable section; note-create cleanup remains best effort before the original cancellation is rethrown.
 - SAF create calls also propagate cancellation instead of converting it to a provider failure. Regression tests cover cancellation from both metadata lookup and document creation.
 - Added a regression proving cancellation during best-effort vault metadata lookup is propagated.
 - The create receipt state machine now requires a real provider document ID before it can record `CREATED`, `VERIFIED`, or `CONFLICT`; only the documented `PENDING` → `CREATED/CONFLICT` transition can bind the returned provider ID.
