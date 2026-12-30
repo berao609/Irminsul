@@ -1114,8 +1114,11 @@ class AndroidVaultRepository(
             val rollbackUri = bestEffortProviderCall {
                 DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
             }
-            val rollbackVerified = rollbackUri?.let {
-                bestEffortProviderCall { queryMetadata(it)?.name == metadata.name } == true
+            val rollbackVerified = rollbackUri?.let { uri ->
+                bestEffortProviderCall {
+                    queryMetadata(uri)?.name == metadata.name &&
+                        VaultContentRevision.from(readDocumentBytes(uri)) == expectedRevision
+                } == true
             } == true
             if (!rollbackVerified) {
                 throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
