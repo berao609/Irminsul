@@ -1156,16 +1156,20 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        val parentPath = file.relativePath.substringBeforeLast('/', "")
+        val parentUri = resolveDirectory(tree, parentPath)
+        val parentId = DocumentsContract.getDocumentId(parentUri)
         requireCurrentWritePermission(tree)
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
-        // A positive provider acknowledgement is not enough to establish the postcondition.
-        // Some providers can return success while the document remains visible.
+        // A provider can invalidate the old document URI while retaining the entry in
+        // its parent listing. Verify both views before removing the only offline copy.
         val remaining = queryMetadata(sourceUri)
-        if (remaining != null) {
+        val parentEntries = queryChildren(tree, parentId)
+        if (remaining != null || parentEntries.any { it.id == file.documentId || it.name == metadata.name }) {
             throw VaultStorageException(
-                "The storage provider acknowledged deletion, but the note is still present. The deletion was not treated as successful."
+                "The storage provider acknowledged deletion, but the note is still present or its removal could not be verified in the parent folder. The deletion was not treated as successful."
             )
         }
         removeOfflineCopyBestEffort(tree.toString(), file)
