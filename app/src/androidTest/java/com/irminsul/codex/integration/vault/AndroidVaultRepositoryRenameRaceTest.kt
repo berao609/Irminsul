@@ -151,10 +151,13 @@ class AndroidVaultRepositoryRenameRaceTest {
         ): Cursor {
             val cursor = MatrixCursor(DOCUMENT_COLUMNS)
             if (uri.pathSegments.lastOrNull() == "children") {
-                children.forEach { (id, name) -> cursor.addRow(row(id, name)) }
-                directories.forEach { (id, name) ->
-                    cursor.addRow(row(id, name, DocumentsContract.Document.MIME_TYPE_DIR,
-                        DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                val parentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+                if (parentId == "root") {
+                    children.forEach { (id, name) -> cursor.addRow(row(id, name)) }
+                    directories.forEach { (id, name) ->
+                        cursor.addRow(row(id, name, DocumentsContract.Document.MIME_TYPE_DIR,
+                            DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                    }
                 }
                 return cursor
             }
