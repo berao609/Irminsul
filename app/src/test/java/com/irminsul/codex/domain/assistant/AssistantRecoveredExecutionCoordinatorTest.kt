@@ -521,7 +521,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
-    fun persistedReceiptFromDifferentProviderConfigurationOrCredentialGenerationIsRejected() = runTest {
+    fun persistedReceiptFromDifferentProviderConfigurationIsRejected() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
