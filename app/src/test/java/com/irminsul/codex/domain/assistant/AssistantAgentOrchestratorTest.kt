@@ -821,6 +821,67 @@ class AssistantAgentOrchestratorTest {
         }
     }
     @Test
+    fun authorizationRevokedDuringFinalTargetValidationBlocksOrdinaryToolDispatch() = runTest {
+        val call = toolCall("call-final-authorization")
+        val transport = FakeTransport(
+            success(
+                AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                AssistantTransportFinishReason.TOOL_CALLS
+            ),
+            success(
+                AssistantConversationMessage.Assistant(text = "The action was blocked."),
+                AssistantTransportFinishReason.COMPLETED
+            )
+        )
+        var authorizationChecks = 0
+        var stateValidations = 0
+        var executions = 0
+        val handler = object : AssistantDurableAsyncToolHandler {
+            override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "test.select"
+            override val effectAdapterVersion = "1"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation {
+                stateValidations++
+                return AssistantToolStateValidation.Valid
+            }
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Select the item."
+            override fun execute(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                executions++
+                return AssistantToolExecutionOutcome.Success("unexpected")
+            }
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(toolDefinition(), handler)))
+        )
+        val authorizer = AssistantExecutionAuthorizer {
+            authorizationChecks++
+            if (authorizationChecks <= 2) AssistantExecutionAuthorization.Allowed
+            else AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+        }
+
+        val result = AssistantAgentOrchestrator(transport, dispatcher, authorizer).run(
+            AssistantAgentRequest(
+                userMessage = "Select the item.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true)
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(3, authorizationChecks)
+        assertEquals(2, stateValidations)
+        assertEquals(0, executions)
+        val toolResult = transport.requests[1].messages.last() as AssistantConversationMessage.ToolResult
+        assertEquals(AssistantToolDispatchStatus.PERMISSION_DENIED, toolResult.outcome.status)
+    }
+
+    @Test
     fun persistsLocalMutationBeforeImageBeforeDurableHandlerRuns() = runTest {
         val call = toolCall("mutation-call")
         val transport = FakeTransport(
