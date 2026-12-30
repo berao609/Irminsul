@@ -957,6 +957,7 @@ class AndroidVaultRepository(
                 indexCache.clear(tree.toString())
                 requireSafeDocumentId(file.documentId)
                 val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
                 val sourceMetadata = queryMetadata(sourceUri)
                     ?: throw VaultStorageException("This note is no longer available in the selected vault.")
                 if (!isMarkdown(sourceMetadata.name)) throw VaultStorageException("Only Markdown notes can be moved.")
