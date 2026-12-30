@@ -210,7 +210,7 @@ class AssistantRecoveredExecutionCoordinator(
             AssistantExecutionAuthorization.Allowed -> Unit
         }
         if (!recoveryCapabilityVerifier(step)) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             return blocked("The tool capability changed while approval was pending.")
         }
 
@@ -672,7 +672,7 @@ class AssistantRecoveredExecutionCoordinator(
             .joinToString("") { "%02x".format(it) },
         providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
         credentialGenerationReference = step.credentialGenerationReference
-    , recordBeforeImage)
+    ) { beforeImage -> recordBeforeImage(beforeImage) }
 
     private suspend fun cancel(step: AgentExecutionStep, lease: AgentRunLease) {
         val latest = journal.getStep(step.id) ?: return
