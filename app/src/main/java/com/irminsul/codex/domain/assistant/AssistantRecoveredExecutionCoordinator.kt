@@ -229,6 +229,24 @@ class AssistantRecoveredExecutionCoordinator(
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
+        // The authorization check above may suspend while grants or provider state change.
+        // Re-read capability state after it and immediately before invoking the effect driver.
+        if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
+            val failed = executing.copy(
+                status = AgentExecutionStepStatus.FAILED,
+                failureReason = "The tool capability changed immediately before dispatch; no effect was invoked."
+                    .take(AgentExecutionStep.MAX_FAILURE_CHARS),
+                updatedAtEpochMillis = nextTimestamp(executing)
+            )
+            try {
+                journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the checkpoint fenced for startup recovery if the denial cannot be persisted.
+            }
+            return blocked("The tool capability changed immediately before dispatch; recovery was cancelled.")
+        }
 
         val dispatch = dispatcher.dispatchAsync(
             call = call,
