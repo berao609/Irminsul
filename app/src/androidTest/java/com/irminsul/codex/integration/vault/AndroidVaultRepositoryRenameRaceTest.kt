@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultNote
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -362,10 +363,17 @@ class AndroidVaultRepositoryRenameRaceTest {
             ORIGINAL_CONTENT.size.toLong(), 1L, true
         )
 
-        repository.deleteMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT))
+        val revision = VaultContentRevision.from(ORIGINAL_CONTENT)
+        repository.cacheOfflineMarkdown(
+            tree.toString(), VaultNote(file, ORIGINAL_CONTENT.toString(Charsets.UTF_8), revision)
+        )
+        assertTrue(repository.hasOfflineMarkdown(tree.toString(), file))
+
+        repository.deleteMarkdown(file, revision)
 
         assertEquals(1, provider.deleteCount)
         assertFalse(provider.children.containsKey(TARGET_ID))
+        assertFalse(repository.hasOfflineMarkdown(tree.toString(), file))
     }
 
     @Test
@@ -390,15 +398,22 @@ class AndroidVaultRepositoryRenameRaceTest {
             ORIGINAL_CONTENT.size.toLong(), 1L, true
         )
 
+        val revision = VaultContentRevision.from(ORIGINAL_CONTENT)
+        repository.cacheOfflineMarkdown(
+            tree.toString(), VaultNote(file, ORIGINAL_CONTENT.toString(Charsets.UTF_8), revision)
+        )
+        assertTrue(repository.hasOfflineMarkdown(tree.toString(), file))
+
         val error = assertThrows(VaultStorageException::class.java) {
             runBlocking {
-                repository.deleteMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT))
+                repository.deleteMarkdown(file, revision)
             }
         }
 
         assertTrue(error.message.orEmpty().contains("parent folder"))
         assertEquals(1, provider.deleteCount)
         assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+        assertTrue(repository.hasOfflineMarkdown(tree.toString(), file))
     }
 
     @Test
