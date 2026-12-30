@@ -990,7 +990,6 @@ class AndroidVaultRepository(
                 if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
                     throw VaultConflictException()
                 }
-                requireCurrentWritePermission(tree)
                 val sourceParentUri = resolveDirectory(tree, sourceParentPath)
                 requireCurrentWritePermission(tree)
                 val movedUri = DocumentsContract.moveDocument(
