@@ -132,7 +132,7 @@ class AssistantRecoveredExecutionCoordinator(
             step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
         ) return blocked("The current tool handler no longer matches the persisted local-idempotency guarantee.")
         if (!recoveryCapabilityVerifier(step)) {
-            cancel(stepToCancel)
+            cancelCurrent(step)
             return blocked("The tool capability is no longer granted; recovery was cancelled.")
         }
 
@@ -171,7 +171,7 @@ class AssistantRecoveredExecutionCoordinator(
             requireFreshConfirmation = true
         )
         if (preview.status != AssistantToolDispatchStatus.CONFIRMATION_REQUIRED) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.BLOCKED,
                 "The current target or tool configuration failed validation; no replay occurred.",
@@ -182,16 +182,16 @@ class AssistantRecoveredExecutionCoordinator(
         val confirmation = try {
             confirmationProvider(call, preview)
         } catch (cancelled: CancellationException) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             throw cancelled
         } catch (_: Exception) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             return blocked("Fresh approval could not be obtained; recovery was cancelled.")
         }
         if (confirmation !is AssistantToolConfirmation.Approved ||
             confirmation.callId != call.callId || confirmation.arguments != call.arguments
         ) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.DENIED,
                 "The exact recovered action was not approved; nothing was replayed."
@@ -199,12 +199,12 @@ class AssistantRecoveredExecutionCoordinator(
         }
 
         if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
-            cancel(stepToCancel)
+            cancelCurrent(awaiting)
             return blocked("The tool capability changed while approval was pending.")
         }
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(stepToCancel)
+                cancelCurrent(awaiting)
                 return blocked("Authorization changed while approval was pending: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
@@ -228,13 +228,13 @@ class AssistantRecoveredExecutionCoordinator(
 
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(stepToCancel)
+                cancelCurrent(approved)
                 return blocked("Authorization changed before dispatch: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
         if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
-            cancel(stepToCancel)
+            cancelCurrent(approved)
             return blocked("The tool capability changed before dispatch.")
         }
 
@@ -292,7 +292,14 @@ class AssistantRecoveredExecutionCoordinator(
             call = call,
             policy = policy,
             confirmation = confirmation,
-            executionIdentity = executionIdentity(executing, lease),
+            executionIdentity = executionIdentity(executing) { beforeImage ->
+                withCurrentLease { current ->
+                    val now = clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                    journal.recordMutationBeforeImageOwned(
+                        executing.id, beforeImage, now, current, now
+                    )
+                }
+            },
             requireFreshConfirmation = true,
             preDispatchGuard = {
                 authorizer.authorize() is AssistantExecutionAuthorization.Allowed &&
