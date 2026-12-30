@@ -361,7 +361,10 @@ class AssistantAgentOrchestrator(
                         val initialResult = dispatcher.dispatchAsync(
                             call = call,
                             policy = request.actionPolicy,
-                            executionIdentity = executionIdentity
+                            executionIdentity = executionIdentity,
+                            preDispatchGuard = {
+                                authorizer.authorize() is AssistantExecutionAuthorization.Allowed
+                            }
                         )
                         val finalResult = if (
                             initialResult.status == AssistantToolDispatchStatus.CONFIRMATION_REQUIRED
@@ -392,7 +395,10 @@ class AssistantAgentOrchestrator(
                                 call = call,
                                 policy = request.actionPolicy,
                                 confirmation = confirmation,
-                                executionIdentity = executionIdentity
+                                executionIdentity = executionIdentity,
+                                preDispatchGuard = {
+                                    authorizer.authorize() is AssistantExecutionAuthorization.Allowed
+                                }
                             )
                             if (confirmation is AssistantToolConfirmation.Denied) {
                                 checkpoint?.let {
