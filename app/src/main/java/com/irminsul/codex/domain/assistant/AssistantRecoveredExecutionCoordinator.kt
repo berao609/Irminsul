@@ -360,13 +360,19 @@ class AssistantRecoveredExecutionCoordinator(
                     existing.adapterId != adapterId ||
                     existing.resourceIdentitySha256 != resourceIdentity ||
                     (existing.adapterVersion != null && existing.adapterVersion != adapterVersion) ||
-                    (existing.requestFingerprintSha256 != null && existing.requestFingerprintSha256 != requestFingerprint)
+                    (existing.requestFingerprintSha256 != null && existing.requestFingerprintSha256 != requestFingerprint) ||
+                    (existing.providerConfigurationFingerprintSha256 != null &&
+                        existing.providerConfigurationFingerprintSha256 != step.providerConfigurationFingerprintSha256) ||
+                    (existing.credentialGenerationReference != null &&
+                        existing.credentialGenerationReference != step.credentialGenerationReference)
                 ) return blocked("Persisted reconciliation observation does not match the current adapter or original request.")
             }
             val reusable = existing?.takeIf {
                 it.requestFingerprintSha256 == requestFingerprint &&
                     it.resourceIdentitySha256 == resourceIdentity &&
                     it.adapterVersion == adapterVersion &&
+                    it.providerConfigurationFingerprintSha256 == step.providerConfigurationFingerprintSha256 &&
+                    it.credentialGenerationReference == step.credentialGenerationReference &&
                     it.outcome in setOf(AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
                         AgentEffectReconciliationOutcome.CONFIRMED_FAILURE, AgentEffectReconciliationOutcome.CONFLICT)
             }
@@ -463,8 +469,11 @@ class AssistantRecoveredExecutionCoordinator(
                     ?: error("Reconciliation observation was not durable after persistence.")
             }
             // A receipt can be durable before the checkpoint transition. Revalidate
-            // authorization at the final acceptance boundary as well, including when a
-            // previously persisted receipt is being reused.
+            // the live provider configuration and credential generation at the final
+            // acceptance boundary, including when a previously persisted receipt is reused.
+            if (!providerIdentityMatches(step)) {
+                return blocked("The provider configuration or credential generation changed before the reconciliation result could be accepted. The external effect remains recorded without terminal confirmation.")
+            }
             when (val authorization = authorizer.authorize()) {
                 is AssistantExecutionAuthorization.Blocked ->
                     return blocked("Authorization changed before the reconciliation result could be accepted: ${authorization.reason}. The external effect remains recorded without terminal confirmation.")
