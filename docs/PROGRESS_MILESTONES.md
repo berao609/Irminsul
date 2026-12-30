@@ -1,3 +1,12 @@
+### Vault destructive-mutation preflight hardening — 2026-12-31
+
+- Rename, move, and delete now revalidate persisted write permission immediately before provider mutation. Move checks again after resolving the source parent to keep the final authorization check close to dispatch.
+- Delete now reads and validates the exact expected content revision twice, with the second read immediately before deletion. A provider-side edit between reads blocks deletion and preserves the external bytes.
+- Added Android provider regressions for external edit immediately before delete, permission revocation at the delete boundary, and permission revocation immediately before rename. The tests assert that the provider mutation is not invoked.
+- This narrows the revision/permission race window but cannot make SAF operations atomic: a provider can still change state after the final read/check and before it processes the mutation. The current Android provider contract does not expose a portable compare-and-swap delete/rename/move primitive.
+- Exact-head Android lint, unit, instrumentation, backend, Rust, and CodeQL checks are running or queued on the latest code head. No local Gradle or physical-provider acceptance is claimed.
+
+---
 ## Android exact-head failure corrections — 2026-12-30
 
 - The Android workflow on 50114b65 passed lint and APK build/signature/upload, but failed one unit test and two instrumentation tests. The aggregate gate correctly reported both test phases as failures.
