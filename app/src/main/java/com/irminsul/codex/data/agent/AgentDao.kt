@@ -36,6 +36,9 @@ interface AgentDao {
           AND agentId = :agentId
           AND createdAtEpochMillis = :createdAtEpochMillis
           AND status = :expectedStatus
+          AND NOT EXISTS (
+              SELECT 1 FROM agent_run_ownership WHERE runId = :id
+          )
     """)
     suspend fun updateRunIfStatus(
         id: String,
@@ -183,6 +186,9 @@ interface AgentDao {
           AND resourceIdentitySha256 IS :resourceIdentitySha256
           AND providerConfigurationFingerprintSha256 IS :providerConfigurationFingerprintSha256
           AND credentialGenerationReference IS :credentialGenerationReference
+          AND NOT EXISTS (
+              SELECT 1 FROM agent_run_ownership WHERE runId = :runId
+          )
     """)
     suspend fun updateExecutionStepIfStatus(
         id: String,
