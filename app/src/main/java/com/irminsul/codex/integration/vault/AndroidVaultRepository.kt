@@ -78,7 +78,7 @@ class AndroidVaultRepository(
             val rootUri = DocumentsContract.buildDocumentUriUsingTree(
                 uri, DocumentsContract.getTreeDocumentId(uri)
             )
-            runCatching { queryMetadata(rootUri) }.getOrNull()
+            bestEffortProviderCall { queryMetadata(rootUri) }
         } else null
         val name = preferences.getString(KEY_TREE_DISPLAY_NAME, null)
             ?: rootMetadata?.name
@@ -158,7 +158,7 @@ class AndroidVaultRepository(
         val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
         val name = queryDisplayName(rootUri)
             ?: throw VaultStorageException("The selected folder is unavailable.")
-        val canCreate = runCatching { queryMetadata(rootUri)?.canCreate == true }.getOrDefault(false)
+        val canCreate = bestEffortProviderCall { queryMetadata(rootUri)?.canCreate == true } == true
         if (!preferences.edit()
                 .putString(KEY_TREE_URI, uri.toString())
                 .putString(KEY_TREE_DISPLAY_NAME, name)
@@ -557,8 +557,17 @@ class AndroidVaultRepository(
                     }
                     indexCache.clear(tree.toString())
                     VaultFolder(if (parentPath.isEmpty()) safeName else "$parentPath/$safeName", safeName)
+                } catch (cancelled: CancellationException) {
+                    withContext(NonCancellable) {
+                        try {
+                            DocumentsContract.deleteDocument(resolver, created)
+                        } catch (_: Exception) {
+                            // Preserve the original cancellation; cleanup is best effort.
+                        }
+                    }
+                    throw cancelled
                 } catch (error: Exception) {
-                    runCatching { DocumentsContract.deleteDocument(resolver, created) }
+                    bestEffortProviderCall { DocumentsContract.deleteDocument(resolver, created) }
                     if (error is VaultStorageException) throw error
                     throw VaultStorageException("The new folder could not be verified; it was removed where supported.")
                 }
@@ -639,9 +648,18 @@ class AndroidVaultRepository(
             }
             throw cancelled
         } catch (error: Exception) {
-            val id = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull()
-            val deleted = runCatching { DocumentsContract.deleteDocument(resolver, created) }.getOrDefault(false)
-            if (deleted && id != null) runCatching { writeRecoveryJournal.clear(tree.toString(), id) }
+            val id = bestEffortProviderCall { DocumentsContract.getDocumentId(created) }
+            val deleted = bestEffortProviderCall { DocumentsContract.deleteDocument(resolver, created) } == true
+            if (deleted && id != null) {
+                try {
+                    writeRecoveryJournal.clear(tree.toString(), id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The provider deletion is already confirmed; stale journal cleanup can retry.
+                }
+            }
+            if (error is CancellationException) throw error
             if (error is VaultStorageException) throw error
             throw VaultStorageException("The new note could not be written or verified. The incomplete file was removed where supported.")
         }
@@ -1061,10 +1079,12 @@ class AndroidVaultRepository(
                 excludingDocumentId = newId
             )
         } catch (_: VaultNameCollisionException) {
-            val rollbackUri = runCatching {
+            val rollbackUri = bestEffortProviderCall {
                 DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
-            }.getOrNull()
-            val rollbackVerified = rollbackUri?.let { runCatching { queryMetadata(it)?.name == metadata.name }.getOrDefault(false) } == true
+            }
+            val rollbackVerified = rollbackUri?.let {
+                bestEffortProviderCall { queryMetadata(it)?.name == metadata.name } == true
+            } == true
             if (!rollbackVerified) {
                 throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
             }
@@ -1329,6 +1349,14 @@ class AndroidVaultRepository(
             total += count
         }
         return output.toByteArray()
+    }
+
+    private inline fun <T> bestEffortProviderCall(block: () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun removeOfflineCopyBestEffort(treeUri: String, file: VaultFile) {
