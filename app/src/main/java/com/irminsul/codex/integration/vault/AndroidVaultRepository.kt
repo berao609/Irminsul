@@ -1005,6 +1005,20 @@ class AndroidVaultRepository(
                 if (movedRevision != expectedRevision) {
                     throw VaultStorageException("The note moved, but its content changed. Reopen it before editing.")
                 }
+                // Providers can acknowledge a move and return a readable source URI without
+                // actually placing the document in the requested destination.
+                val destinationEntries = queryChildren(tree, targetParentId)
+                if (destinationEntries.none { it.id == movedId && it.name == movedMetadata.name }) {
+                    throw VaultStorageException(
+                        "The storage provider acknowledged the move, but the destination folder does not contain the returned document. The move was not treated as successful."
+                    )
+                }
+                val sourceParentId = DocumentsContract.getDocumentId(sourceParentUri)
+                if (queryChildren(tree, sourceParentId).any { it.id == file.documentId || it.id == movedId }) {
+                    throw VaultStorageException(
+                        "The storage provider acknowledged the move, but the source folder still contains the document. Inspect both folders before further changes."
+                    )
+                }
                 val destinationPath = if (targetPath.isEmpty()) movedMetadata.name else "$targetPath/${movedMetadata.name}"
                 removeOfflineCopyBestEffort(tree.toString(), file)
                 VaultFile(movedId, movedMetadata.name, destinationPath,
