@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CancellationException
 
 @RunWith(AndroidJUnit4::class)
 class AndroidVaultRepositoryProviderFailureTest {
@@ -38,6 +39,31 @@ class AndroidVaultRepositoryProviderFailureTest {
 
         assertThrows(VaultStorageException::class.java) {
             runBlocking { repository.listSnapshot() }
+        }
+        Unit
+    }
+
+    @Test
+    fun cancellationDuringBestEffortVaultMetadataLookupIsPropagated() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resolver = MockContentResolver(context).apply {
+            addProvider(AUTHORITY, CancellationQueryProvider().also { provider ->
+                provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            })
+        }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root")
+            .commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking { repository.currentVault() }
         }
         Unit
     }
@@ -105,6 +131,13 @@ class AndroidVaultRepositoryProviderFailureTest {
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
             selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
             return android.database.MatrixCursor(arrayOf("unexpected_column"))
+        }
+    }
+
+    private class CancellationQueryProvider : NullCursorProvider() {
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
+            throw CancellationException("Provider lookup cancelled by test.")
         }
     }
 
