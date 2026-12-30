@@ -33,6 +33,27 @@ interface AgentDao {
                 AND agent_run_ownership.ownerTokenHash IS NOT NULL
                 AND agent_run_ownership.leaseExpiresAtEpochMillis > :nowEpochMillis
           )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM agent_runs
+              WHERE agent_runs.agentId = :id
+                AND (
+                    agent_runs.status IN ('QUEUED', 'RUNNING')
+                    OR EXISTS (
+                        SELECT 1
+                        FROM agent_execution_steps
+                        WHERE agent_execution_steps.runId = agent_runs.id
+                          AND agent_execution_steps.status IN (
+                              'PREPARED',
+                              'AWAITING_APPROVAL',
+                              'APPROVED',
+                              'EXECUTING',
+                              'OUTCOME_UNKNOWN',
+                              'RECOVERY_PENDING'
+                          )
+                    )
+                )
+          )
     """)
     suspend fun deleteAgentIfNoActiveRunOwner(id: String, nowEpochMillis: Long): Int
 
