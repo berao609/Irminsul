@@ -54,7 +54,9 @@ class AndroidVaultAttachmentExtractor(
         val uri = Uri.parse(attachment.contentUri)
         val input = try {
             resolver.openInputStream(uri)
-        } catch (error: Exception) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             null
         } ?: return@withContext VaultExtractionResult(
             source, handler.format, handler.id, handler.version,
