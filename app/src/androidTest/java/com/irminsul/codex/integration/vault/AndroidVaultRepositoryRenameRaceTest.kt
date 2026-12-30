@@ -137,6 +137,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
         val external = "# Provider changed content during rename.\\n".toByteArray(Charsets.UTF_8)
         val provider = RenameDuplicateAppearingProvider(tree).apply {
+            createDuplicateOnRename = false
             contentBytesOnThirdRead = external
         }
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
@@ -252,6 +253,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         var contentBytes: ByteArray = ORIGINAL_CONTENT
         var externalBytesOnSecondRead: ByteArray? = null
         var contentBytesOnThirdRead: ByteArray? = null
+        var createDuplicateOnRename: Boolean = true
 
         override fun onCreate() = true
 
@@ -304,7 +306,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 ?: throw IllegalArgumentException("Missing requested display name.")
             renameCount++
             children[id] = requested
-            if (renameCount == 1) {
+            if (renameCount == 1 && createDuplicateOnRename) {
                 // Simulate a competing provider client creating a duplicate after
                 // the repository's preflight query but before post-rename verification.
                 children[COMPETING_ID] = requested.uppercase()
