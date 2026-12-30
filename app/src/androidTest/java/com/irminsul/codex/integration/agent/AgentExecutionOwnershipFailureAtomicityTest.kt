@@ -26,6 +26,62 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AgentExecutionOwnershipFailureAtomicityTest {
     @Test
+    fun unownedCheckpointCreationIsRejectedAfterRunOwnershipIsClaimed() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+            val now = System.currentTimeMillis().coerceAtLeast(1L)
+            repository.createAgent(AgentProfile(
+                id = "agent-unowned-insert",
+                name = "Unowned insert guard",
+                role = "Verify checkpoint fencing",
+                instructions = "A claimed run accepts only owner-bound checkpoint writes.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            ))
+            repository.createRun(AgentRun(
+                id = "run-unowned-insert",
+                agentId = "agent-unowned-insert",
+                prompt = "Attempt an unowned checkpoint insert after claiming ownership.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = now,
+                startedAtEpochMillis = now
+            ))
+            val lease = repository.claimRunOwnership(
+                "run-unowned-insert",
+                "worker-token-unowned-insert-000000001",
+                now + 1,
+                60_000
+            ) ?: error("Could not claim the run for the regression test.")
+            val step = AgentExecutionStep(
+                id = "step-unowned-insert",
+                runId = "run-unowned-insert",
+                sequence = 0,
+                toolCallId = "call-unowned-insert",
+                idempotencyKey = "run-unowned-insert:0:call-unowned-insert",
+                toolName = "memory.write",
+                argumentsJson = """{"value":"must-not-be-inserted-unowned"}""",
+                status = AgentExecutionStepStatus.PREPARED,
+                createdAtEpochMillis = now + 2,
+                updatedAtEpochMillis = now + 2
+            )
+
+            assertThrows(Exception::class.java) {
+                runBlocking { repository.createStep(step) }
+            }
+            assertNull(repository.getStep(step.id))
+
+            repository.createStepOwned(step, lease, now + 2)
+            assertEquals(step, repository.getStep(step.id))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun databaseFailuresNeverPartiallyClaimRenewCheckpointReceiptOrFinalizeRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
