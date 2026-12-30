@@ -4074,3 +4074,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added a regression that forces conversation finalization to fail, cancels the owner-fenced recovery step, and verifies that the run remains nonterminal and no ordinary error is reported.
 - Verification baseline: exact parent head `f6150e5a11f9dcc215a0d65aaf31924b98b1c512` passed Android, Backend Service, Rust Backend, and CodeQL. Its Android job completed the ordinary instrumentation suite and the explicit process-kill setup/verification phases on the CI emulator. This is not physical-device acceptance.
 - Verification for the new code head is pending. No local Gradle or physical-device result is claimed.
+
+- Follow-up audit found two more cancellation-loss paths in the same ViewModel: recovered-step lookup ran outside its cleanup boundary, and optional history refresh used `runCatching`. Both now propagate cancellation. Recovered-step lookup is inside the `try/finally` so cancellation also clears the saving indicator. Added a regression for cancellation during the initial step lookup.
+- Follow-up implementation commits: `00ec5e7`, `c78a2dd`. Exact-head CI for the resulting code and documentation commits is pending.
