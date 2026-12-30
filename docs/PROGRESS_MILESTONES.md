@@ -4132,3 +4132,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added an Android provider regression for a provider that acknowledges a move but returns the unchanged source document without placing it in the destination.
 - The check verifies the observed directory postcondition. It does not make SAF moves atomic or prove behavior for a provider that returns incomplete listings; provider qualification remains open.
 - Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
+
+## Vault rename rollback content verification — 2026-12-31
+
+- Rename collision rollback now verifies both the restored filename and the exact original content revision. A provider that changes content during rollback cannot be reported as fully restored.
+- Added an Android provider regression that mutates the note during rollback and verifies the repository reports an unresolved vault conflict instead of claiming restoration.
+- The provider's resulting content is preserved for user inspection. The repository does not attempt another automatic overwrite.
+- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
