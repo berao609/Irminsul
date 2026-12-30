@@ -314,6 +314,9 @@ class AssistantRecoveredExecutionCoordinator(
             )) {
             return blocked("The original run identity or failed state could not be verified.")
         }
+        if (!recoveryCapabilityVerifier(step)) {
+            return blocked("The tool capability is no longer granted; reconciliation was not attempted.")
+        }
         val ownership = journal as? AgentRunOwnershipRepository
             ?: return blocked("Durable ownership is unavailable; reconciliation was not attempted.")
         val receiptRepository = journal as? AgentEffectReconciliationRepository
@@ -387,6 +390,9 @@ class AssistantRecoveredExecutionCoordinator(
                 if (!providerIdentityMatches(step)) {
                     return blocked("The provider configuration or credential generation changed before adapter reconciliation; the external effect remains unknown.")
                 }
+                if (!recoveryCapabilityVerifier(step)) {
+                    return blocked("The tool capability changed before adapter reconciliation; the external effect remains unknown.")
+                }
                 val observed = dispatcher.reconcileExternalEffect(step)
                     ?: return AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.UNSUPPORTED,
@@ -402,6 +408,9 @@ class AssistantRecoveredExecutionCoordinator(
                     is AssistantExecutionAuthorization.Blocked ->
                         return blocked("Authorization changed during adapter reconciliation: ${authorization.reason}. The observation was not accepted.")
                     AssistantExecutionAuthorization.Allowed -> Unit
+                }
+                if (!recoveryCapabilityVerifier(step)) {
+                    return blocked("The tool capability changed during adapter reconciliation; the observation was not accepted.")
                 }
                 check(observed.adapterId == adapterId && observed.adapterVersion == adapterVersion) {
                     "Adapter identity or version changed during reconciliation."
@@ -478,6 +487,9 @@ class AssistantRecoveredExecutionCoordinator(
                 is AssistantExecutionAuthorization.Blocked ->
                     return blocked("Authorization changed before the reconciliation result could be accepted: ${authorization.reason}. The external effect remains recorded without terminal confirmation.")
                 AssistantExecutionAuthorization.Allowed -> Unit
+            }
+            if (!recoveryCapabilityVerifier(step)) {
+                return blocked("The tool capability changed before the reconciliation result could be accepted. The external effect remains unknown.")
             }
             val latest = journal.getStep(step.id) ?: error("The original checkpoint disappeared.")
             check(latest.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN &&
