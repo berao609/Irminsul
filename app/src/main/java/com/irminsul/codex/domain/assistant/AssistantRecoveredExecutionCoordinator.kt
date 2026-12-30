@@ -303,7 +303,13 @@ class AssistantRecoveredExecutionCoordinator(
                 updatedAtEpochMillis = nextTimestamp(executing)
             )
             try {
-                withCurrentLease { current -> journal.updateStepOwned(failed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+                withCurrentLease { current ->
+                        journal.updateStepOwned(
+                            failed,
+                            current,
+                            clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                        )
+                    }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -669,7 +675,13 @@ class AssistantRecoveredExecutionCoordinator(
                             .take(AgentExecutionStep.MAX_FAILURE_CHARS),
                         updatedAtEpochMillis = nextTimestamp(latest)
                     )
-                    withCurrentLease { current -> journal.updateStepOwned(confirmed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+                    withCurrentLease { current ->
+                    journal.updateStepOwned(
+                        confirmed,
+                        current,
+                        clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                    )
+                }
                     AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.RECONCILED_FAILURE,
                         "The adapter independently confirmed that the original external effect failed. No replay occurred."
