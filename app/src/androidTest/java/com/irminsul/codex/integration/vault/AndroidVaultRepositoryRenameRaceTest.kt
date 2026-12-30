@@ -130,6 +130,42 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(2, writeChecks)
     }
 
+    @Test
+    fun externalEditAfterMovePreflightButBeforeDispatchBlocksMove() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val original = ORIGINAL_CONTENT
+        val external = "# External edit after move preflight.\n".toByteArray(Charsets.UTF_8)
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            directories["destination-id"] = "destination"
+            externalBytesOnSecondRead = external
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            original.size.toLong(), 1L, true
+        )
+
+        assertThrows(com.irminsul.codex.domain.vault.VaultConflictException::class.java) {
+            runBlocking {
+                repository.moveMarkdown(
+                    file, VaultContentRevision.from(original), "destination"
+                )
+            }
+        }
+        assertEquals(0, provider.moveCount)
+        assertEquals(2, provider.readCount)
+        assertTrue(provider.contentBytes.contentEquals(external))
+    }
+
     private class RenameDuplicateAppearingProvider(
         private val treeUri: Uri
     ) : ContentProvider() {
@@ -139,6 +175,10 @@ class AndroidVaultRepositoryRenameRaceTest {
             private set
         var moveCount = 0
             private set
+        var readCount = 0
+            private set
+        var contentBytes: ByteArray = ORIGINAL_CONTENT
+        var externalBytesOnSecondRead: ByteArray? = null
 
         override fun onCreate() = true
 
@@ -206,9 +246,12 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
             if (mode != "r") throw FileNotFoundException("The rename race test is read-only.")
+            readCount++
+            if (readCount == 2) externalBytesOnSecondRead?.let { contentBytes = it }
+            val bytes = contentBytes.copyOf()
             val pipe = ParcelFileDescriptor.createReliablePipe()
             Thread {
-                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(ORIGINAL_CONTENT) }
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(bytes) }
             }.start()
             return pipe[0]
         }
