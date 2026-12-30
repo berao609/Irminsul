@@ -240,6 +240,40 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun providerMoveAcknowledgementWithoutDestinationPlacementIsNotReportedAsSuccess() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            directories["destination-id"] = "destination"
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        val error = assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.moveMarkdown(
+                    file, VaultContentRevision.from(ORIGINAL_CONTENT), "destination"
+                )
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains("destination folder does not contain the returned document"))
+        assertEquals(1, provider.moveCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+    }
+
+    @Test
     fun providerDeleteAcknowledgementWithoutRemovalIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
