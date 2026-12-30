@@ -365,9 +365,13 @@ class AssistantAgentOrchestrator(
                                 withCurrentExecutionLease { lease -> executionJournal!!.updateStepOwned(checkpoint!!, lease, clock.millis().coerceAtLeast(0)) }
                             } else {
                                 checkpoint = advanceStep(step, AgentExecutionStepStatus.APPROVED)
-                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
+                                withCurrentExecutionLease { lease ->
+                                    executionJournal!!.updateStepOwned(checkpoint!!, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
+                                }
                                 checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
-                                executionJournal!!.updateStepOwned(checkpoint!!, executionLease!!, clock.millis().coerceAtLeast(0))
+                                withCurrentExecutionLease { lease ->
+                                    executionJournal!!.updateStepOwned(checkpoint!!, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
+                                }
                             }
                         }
 
@@ -386,8 +390,11 @@ class AssistantAgentOrchestrator(
                             ) { beforeImage ->
                                 withCurrentExecutionLease { currentLease ->
                                     executionJournal!!.recordMutationBeforeImageOwned(
-                                        step.id, beforeImage, clock.millis().coerceAtLeast(0), currentLease,
-                                    clock.millis().coerceAtLeast(currentLease.heartbeatAtEpochMillis)
+                                        step.id,
+                                        beforeImage,
+                                        clock.millis().coerceAtLeast(currentLease.heartbeatAtEpochMillis),
+                                        currentLease,
+                                        clock.millis().coerceAtLeast(currentLease.heartbeatAtEpochMillis)
                                     )
                                 }
                             }
@@ -476,19 +483,23 @@ class AssistantAgentOrchestrator(
                                             finalResult.message
                                         )
                                     }
-                                    executionJournal?.updateStepOwned(
-                                        advanceStep(latestStep, status, resultJson, failureReason),
-                                        currentLease,
-                                        clock.millis().coerceAtLeast(currentLease.heartbeatAtEpochMillis)
-                                    )
+                                    withCurrentExecutionLease { lease ->
+                                        executionJournal?.updateStepOwned(
+                                            advanceStep(latestStep, status, resultJson, failureReason),
+                                            lease,
+                                            clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                        )
+                                    }
                                 }
                                 else -> {
-                                    executionJournal?.updateStepOwned(
-                                        advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
-                                            failureReason = finalResult.message),
-                                        executionLease!!,
-                                        clock.millis().coerceAtLeast(0)
-                                    )
+                                    withCurrentExecutionLease { lease ->
+                                        executionJournal?.updateStepOwned(
+                                            advanceStep(latestStep, AgentExecutionStepStatus.FAILED,
+                                                failureReason = finalResult.message),
+                                            lease,
+                                            clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                        )
+                                    }
                                 }
                             }
                         }
