@@ -13,6 +13,7 @@ import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -201,6 +202,28 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun cancellationDuringFallbackRecoveryIsNotSwallowed() = runTest {
+        val repository = FakeAgentRepository().apply {
+            recoveryFailure = CancellationException("Recovery was cancelled.")
+        }
+        val service = AssistantConversationService { _, _ ->
+            throw IllegalStateException("The conversation could not be finalized.")
+        }
+        val viewModel = AgentViewModel(repository, service)
+        advanceUntilIdle()
+        viewModel.createAgent("Analyst", "Analyst", "Be precise.")
+        advanceUntilIdle()
+
+        viewModel.runAgent(viewModel.uiState.value.agents.single(), "Analyze this.")
+        advanceUntilIdle()
+
+        assertEquals(1, repository.recoveryAttemptCount)
+        assertEquals(AgentRunStatus.QUEUED, repository.listRuns(limit = 1).single().status)
+        assertEquals(null, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isSaving)
+    }
+
+    @Test
     fun deletingAgentAlsoDeletesItsRunHistory() = runTest {
         val repository = FakeAgentRepository()
         val viewModel = AgentViewModel(repository, successfulService())
@@ -247,6 +270,8 @@ class AgentViewModelTest {
         private val leases = linkedMapOf<String, AgentRunLease>()
         private val generations = linkedMapOf<String, Long>()
         var ownedRunUpdateCount = 0
+        var recoveryAttemptCount = 0
+        var recoveryFailure: CancellationException? = null
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun updateAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -276,6 +301,11 @@ class AgentViewModelTest {
         }
         override suspend fun recoverInterruptedStepsOwned(runId: String, lease: AgentRunLease, recoveredAtEpochMillis: Long): AgentRunLease {
             check(isCurrentRunOwner(lease, recoveredAtEpochMillis))
+            recoveryAttemptCount++
+            recoveryFailure?.let { failure ->
+                recoveryFailure = null
+                throw failure
+            }
             recoverInterruptedSteps(runId, recoveredAtEpochMillis)
             return lease
         }
