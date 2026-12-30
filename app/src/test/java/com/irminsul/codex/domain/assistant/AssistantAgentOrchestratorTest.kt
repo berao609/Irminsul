@@ -15,8 +15,10 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -641,6 +643,13 @@ class AssistantAgentOrchestratorTest {
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.listSteps("duplicate-run").single().status)
     }
 
+    private class MutableClock(var nowEpochMillis: Long) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId): Clock = this
+        override fun instant() = Instant.ofEpochMilli(nowEpochMillis)
+        override fun millis() = nowEpochMillis
+    }
+
     private class FakeExecutionJournal : AgentExecutionJournal, AgentRunOwnershipRepository {
         private val steps = linkedMapOf<String, AgentExecutionStep>()
         private val runs = linkedMapOf<String, AgentRun>()
@@ -694,6 +703,7 @@ class AssistantAgentOrchestratorTest {
         override suspend fun renewRunOwnership(lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
             val current = leases[lease.runId] ?: return null
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= nowEpochMillis) return null
             return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
                 expiresAtEpochMillis = Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[lease.runId] = it }
@@ -701,6 +711,7 @@ class AssistantAgentOrchestratorTest {
         override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
             val current = leases[lease.runId] ?: return false
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
             leases.remove(lease.runId)
             return true
@@ -712,7 +723,9 @@ class AssistantAgentOrchestratorTest {
 
         override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
             leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
-                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+                it.fencingGeneration == lease.fencingGeneration &&
+                it.heartbeatAtEpochMillis == lease.heartbeatAtEpochMillis &&
+                it.expiresAtEpochMillis > nowEpochMillis } == true
         override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
             leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
                 ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
@@ -820,6 +833,103 @@ class AssistantAgentOrchestratorTest {
             // Expected.
         }
     }
+    @Test
+    fun renewedLeaseIsUsedForCheckpointsAndReturnedForLifecycleFinalization() = runTest {
+        val runId = "heartbeat-renewal-run"
+        val journal = FakeExecutionJournal().apply {
+            seedRun(
+                AgentRun(
+                    id = runId,
+                    agentId = "test-agent",
+                    prompt = "Run beyond one lease heartbeat.",
+                    status = AgentRunStatus.RUNNING,
+                    createdAtEpochMillis = 1_000L,
+                    startedAtEpochMillis = 1_000L
+                )
+            )
+        }
+        val clock = MutableClock(1_000L)
+        val call = toolCall("call-after-heartbeat")
+        var providerCalls = 0
+        val transport = object : AssistantTransport {
+            override suspend fun send(request: AssistantTransportRequest): AssistantTransportResult {
+                providerCalls++
+                return if (providerCalls == 1) {
+                    clock.nowEpochMillis = 21_000L
+                    delay(21_000L)
+                    success(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                } else {
+                    success(
+                        AssistantConversationMessage.Assistant(text = "The tool completed."),
+                        AssistantTransportFinishReason.COMPLETED
+                    )
+                }
+            }
+        }
+        var acquiredLease: AgentRunLease? = null
+        var renewedLease: AgentRunLease? = null
+        val handler = object : AssistantDurableAsyncToolHandler {
+            override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = "test.select"
+            override val effectAdapterVersion = "1"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                AssistantToolStateValidation.Valid
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Select the item."
+            override fun execute(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ) = AssistantToolExecutionOutcome.Success("Selected after heartbeat renewal.")
+        }
+        val dispatcher = AssistantToolDispatcher(
+            AssistantToolRegistry(listOf(AssistantToolRegistration(toolDefinition(), handler)))
+        )
+
+        val result = AssistantAgentOrchestrator(
+            transport, dispatcher, allowedAuthorizer(), journal, clock
+        ).run(
+            AssistantAgentRequest(
+                userMessage = "Select the item after a long provider wait.",
+                actionPolicy = AssistantToolExecutionPolicy(canExecuteActions = true),
+                executionRunId = runId,
+                onExecutionLeaseAcquired = { acquiredLease = it },
+                onExecutionLeaseRenewed = { renewedLease = it }
+            )
+        )
+
+        assertTrue(result is AssistantAgentOutcome.Completed)
+        assertEquals(2, providerCalls)
+        assertTrue(acquiredLease != null)
+        assertTrue(renewedLease != null)
+        assertTrue(renewedLease!!.heartbeatAtEpochMillis > acquiredLease!!.heartbeatAtEpochMillis)
+        val step = journal.listSteps(runId, 10).single()
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, step.status)
+        assertFalse(journal.updateRunOwned(
+            journal.getRun(runId)!!.copy(
+                status = AgentRunStatus.COMPLETED,
+                result = "stale lease must not finalize",
+                finishedAtEpochMillis = clock.millis()
+            ),
+            acquiredLease!!,
+            clock.millis()
+        ))
+        assertTrue(journal.updateRunOwned(
+            journal.getRun(runId)!!.copy(
+                status = AgentRunStatus.COMPLETED,
+                result = "Finalized with the renewed lease.",
+                finishedAtEpochMillis = clock.millis()
+            ),
+            renewedLease!!,
+            clock.millis()
+        ))
+    }
+
     @Test
     fun authorizationRevokedDuringFinalTargetValidationBlocksOrdinaryToolDispatch() = runTest {
         val call = toolCall("call-final-authorization")
