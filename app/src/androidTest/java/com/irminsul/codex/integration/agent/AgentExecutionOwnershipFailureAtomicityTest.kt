@@ -76,6 +76,41 @@ class AgentExecutionOwnershipFailureAtomicityTest {
 
             repository.createStepOwned(step, lease, now + 2)
             assertEquals(step, repository.getStep(step.id))
+
+            // Exercise the DAO statements directly: repository preflight checks alone
+            // cannot close a race with a concurrent ownership claim.
+            val runRecord = database.agentDao().getRun("run-unowned-insert")!!
+            assertEquals(
+                0,
+                database.agentDao().updateRunIfStatus(
+                    id = runRecord.id,
+                    agentId = runRecord.agentId,
+                    createdAtEpochMillis = runRecord.createdAtEpochMillis,
+                    expectedStatus = AgentRunStatus.RUNNING.name,
+                    newStatus = AgentRunStatus.INTERRUPTED.name,
+                    finishedAtEpochMillis = now + 3,
+                    encryptedPayload = runRecord.encryptedPayload
+                )
+            )
+            val stepRecord = database.agentDao().getExecutionStep(step.id)!!
+            assertEquals(
+                0,
+                database.agentDao().updateExecutionStepIfStatus(
+                    id = stepRecord.id,
+                    runId = stepRecord.runId,
+                    idempotencyKey = stepRecord.idempotencyKey,
+                    expectedStatus = AgentExecutionStepStatus.PREPARED.name,
+                    expectedEncryptedPayload = stepRecord.encryptedPayload,
+                    newStatus = AgentExecutionStepStatus.INTERRUPTED.name,
+                    updatedAtEpochMillis = now + 3,
+                    encryptedPayload = stepRecord.encryptedPayload,
+                    resourceIdentitySha256 = stepRecord.resourceIdentitySha256,
+                    providerConfigurationFingerprintSha256 = stepRecord.providerConfigurationFingerprintSha256,
+                    credentialGenerationReference = stepRecord.credentialGenerationReference
+                )
+            )
+            assertEquals(AgentRunStatus.RUNNING, repository.getRun("run-unowned-insert")!!.status)
+            assertEquals(AgentExecutionStepStatus.PREPARED, repository.getStep(step.id)!!.status)
         } finally {
             database.close()
         }
