@@ -4124,6 +4124,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Markdown deletion now verifies that the provider no longer exposes the document after a positive delete acknowledgement. It does not discard the offline copy when the document remains or metadata cannot be verified.
 - Markdown moves now verify that the returned document appears in the requested destination and no longer appears in the source folder.
 - Rename collision rollback now verifies both the original filename and exact content revision. A provider that changes content during rollback cannot be reported as fully restored.
-- Added Android provider regressions for false-positive delete and move acknowledgements, plus content mutation during rename rollback. The test provider models the Storage Access Framework delete-call contract.
+- Added Android provider regressions for successful and false-positive delete acknowledgements, successful and false-positive move acknowledgements, plus content mutation during rename rollback. The test provider models the Storage Access Framework delete-call contract.
 - These readbacks do not make provider operations atomic or resolve ambiguous timeouts. Unavailable providers, incomplete listings, and lost responses remain unresolved; durable rename/delete receipts and physical local/cloud provider qualification remain open.
 - Verification: source, fixtures, and regression diffs reviewed. Android instrumentation and exact-head CI have not yet completed.
