@@ -126,6 +126,51 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun staleTerminalCleanupCannotReleaseASuccessorRecoveryOwner() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val running = AgentRun(
+            id = "terminal-owner-takeover",
+            agentId = profile.id,
+            prompt = "A stale cleanup must not release the next recovery worker.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200L,
+            startedAtEpochMillis = 201L
+        )
+        repository.createRun(running)
+        repository.createStep(executionStep().copy(
+            id = "terminal-owner-unknown-step",
+            runId = running.id,
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            updatedAtEpochMillis = 202L
+        ))
+        val originalOwner = requireNotNull(repository.claimRunOwnership(
+            running.id,
+            "original-terminal-owner-token-valid-length",
+            300L,
+            1_000L
+        ))
+        val interrupted = running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "The original worker stopped with an unknown provider outcome.",
+            finishedAtEpochMillis = 400L
+        )
+        assertTrue(repository.updateRunOwned(interrupted, originalOwner, 400L))
+
+        val successor = requireNotNull(repository.claimRunOwnership(
+            running.id,
+            "successor-terminal-owner-token-valid-length",
+            500L,
+            5_000L
+        ))
+        assertFalse(repository.releaseTerminalRunOwnership(running.id, 600L))
+        assertTrue("A stale terminal cleanup must not clear a successor's live lease.",
+            repository.isCurrentRunOwner(successor, 600L))
+    }
+
+    @Test
     fun interruptedRunCanBeReclaimedOnlyWhenARecoverableCheckpointExists() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
