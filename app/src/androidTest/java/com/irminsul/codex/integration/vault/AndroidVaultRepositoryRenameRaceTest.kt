@@ -327,6 +327,16 @@ class AndroidVaultRepositoryRenameRaceTest {
         }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method == METHOD_DELETE_DOCUMENT) {
+                deleteCount++
+                val source = extras?.getParcelable<Uri>(EXTRA_URI)
+                    ?: throw IllegalArgumentException("Missing source document URI.")
+                if (!acknowledgeDeleteWithoutRemoving) {
+                    val id = DocumentsContract.getDocumentId(source)
+                    children.remove(id)
+                }
+                return Bundle().apply { putBoolean(EXTRA_RESULT, true) }
+            }
             if (method == METHOD_MOVE_DOCUMENT) {
                 moveCount++
                 val source = extras?.getParcelable<Uri>(EXTRA_URI)
@@ -398,7 +408,9 @@ class AndroidVaultRepositoryRenameRaceTest {
     private companion object {
         const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
         const val METHOD_MOVE_DOCUMENT = "android:moveDocument"
+        const val METHOD_DELETE_DOCUMENT = "android:deleteDocument"
         const val EXTRA_URI = "uri"
+        const val EXTRA_RESULT = "result"
         const val AUTHORITY = "com.irminsul.test.vault-rename-race"
         const val TARGET_ID = "rename-target"
         const val COMPETING_ID = "race-existing"
