@@ -171,7 +171,7 @@ class AndroidVaultRepositoryProviderFailureTest {
         }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-            if (method == DocumentsContract.METHOD_CREATE_DOCUMENT) {
+            if (method == "android:createDocument") {
                 throw CancellationException("Provider create cancelled by test.")
             }
             return super.call(method, arg, extras)
