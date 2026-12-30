@@ -144,7 +144,7 @@ class RoomAgentRepositoryTest {
             status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             failureReason = "The provider response was lost.",
             retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
-            updatedAtEpochMillis = 202L
+            updatedAtEpochMillis = 301L
         ))
         val originalOwner = requireNotNull(repository.claimRunOwnership(
             running.id,
