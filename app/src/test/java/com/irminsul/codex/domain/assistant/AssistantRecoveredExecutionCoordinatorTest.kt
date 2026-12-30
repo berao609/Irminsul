@@ -18,6 +18,7 @@ import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.model.StructuredData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -235,6 +236,88 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(4, capabilityChecks)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun resumeUsesRenewedLeaseForBeforeImageAndTerminalCheckpoint() = runTest {
+        val clock = MutableClock(1_000L)
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[recoveryStep().id] = recoveryStep()
+        }
+        val step = journal.steps.getValue("recovered-step")
+        val handler = object : AssistantDurableAsyncToolHandler {
+            override val retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            override val effectAdapterId = step.effectAdapterId
+            override val effectAdapterVersion = step.effectAdapterVersion
+            override fun effectResourceIdentity(arguments: StructuredData.ObjectValue) = "test-resource"
+            override fun validateCurrentState(arguments: StructuredData.ObjectValue) =
+                AssistantToolStateValidation.Valid
+            override fun confirmationSummary(arguments: StructuredData.ObjectValue) = "Create the task."
+            override fun execute(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(arguments: StructuredData.ObjectValue) =
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported
+            override suspend fun executeAsync(
+                arguments: StructuredData.ObjectValue,
+                identity: AssistantToolExecutionIdentity
+            ): AssistantToolExecutionOutcome {
+                clock.nowEpochMillis = 21_000L
+                delay(21_000L)
+                identity.recordMutationBeforeImage("""{"before":"original"}""")
+                return AssistantToolExecutionOutcome.Success("Created after lease renewal.")
+            }
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal, dispatcher(handler), allowedAuthorizer(), clock
+        ) { true }
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.SUCCEEDED, result.status)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+        assertEquals("""{"before":"original"}""", journal.steps.getValue(step.id).mutationBeforeImageJson)
+    }
+
+    @Test
+    fun reconciliationUsesRenewedLeaseForReceiptAndTerminalCheckpoint() = runTest {
+        val clock = MutableClock(1_000L)
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"external-1"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            externalReconciliationDispatcher {
+                clock.nowEpochMillis = 21_000L
+                delay(21_000L)
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    """{"provider_receipt":"confirmed-after-heartbeat"}""", 21_001L
+                )
+            },
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            clock
+        ) { true }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, result.status)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+        assertEquals(
+            AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            journal.getReconciliationReceipt(step.idempotencyKey)?.outcome
+        )
     }
 
     @Test
@@ -1323,6 +1406,13 @@ class AssistantRecoveredExecutionCoordinatorTest {
         ) = onExecute(identity)
     }
 
+    private class MutableClock(var nowEpochMillis: Long) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId): Clock = this
+        override fun instant() = Instant.ofEpochMilli(nowEpochMillis)
+        override fun millis() = nowEpochMillis
+    }
+
     private class FakeJournal : AgentExecutionJournal, AgentRunOwnershipRepository, AgentEffectReconciliationRepository {
         val steps = linkedMapOf<String, AgentExecutionStep>()
         var run: AgentRun? = null
@@ -1360,6 +1450,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         override suspend fun renewRunOwnership(lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
             val current = this.lease ?: return null
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= nowEpochMillis) return null
             return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
                 expiresAtEpochMillis = nowEpochMillis + leaseDurationMillis).also { this.lease = it }
@@ -1367,6 +1458,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
             val current = this.lease ?: return false
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
                 current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
             this.lease = null
             return true
@@ -1377,7 +1469,9 @@ class AssistantRecoveredExecutionCoordinatorTest {
         }
         override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
             this.lease?.let { it.ownerToken == lease.ownerToken &&
-                it.fencingGeneration == lease.fencingGeneration && it.expiresAtEpochMillis > nowEpochMillis } == true
+                it.fencingGeneration == lease.fencingGeneration &&
+                it.heartbeatAtEpochMillis == lease.heartbeatAtEpochMillis &&
+                it.expiresAtEpochMillis > nowEpochMillis } == true
         override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
             listOfNotNull(lease?.takeIf { it.expiresAtEpochMillis <= nowEpochMillis }?.let {
                 ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
