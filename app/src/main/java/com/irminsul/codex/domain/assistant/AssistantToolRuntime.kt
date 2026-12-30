@@ -580,7 +580,7 @@ class AssistantToolDispatcher(
             return result(
                 call,
                 AssistantToolDispatchStatus.PERMISSION_DENIED,
-                "Current capability authorization changed before the effect could be dispatched."
+                "Current execution authorization or capability changed before the effect could be dispatched."
             )
         }
         return try {
