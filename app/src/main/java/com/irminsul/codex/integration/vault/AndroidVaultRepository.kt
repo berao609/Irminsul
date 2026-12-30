@@ -1122,6 +1122,11 @@ class AndroidVaultRepository(
         if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
             throw VaultConflictException()
         }
+        // Re-read immediately before deletion. Unlike update/rename/move, deletion
+        // has no post-write content that can establish which revision was removed.
+        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+            throw VaultConflictException()
+        }
         requireCurrentWritePermission(tree)
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
