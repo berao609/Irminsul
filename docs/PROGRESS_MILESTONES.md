@@ -4050,3 +4050,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The one-hour job-level reserve allows the workflow to finish diagnostics and proceed through APK build, signature verification, and artifact upload after a slow test run. A timeout remains a visible failed validation through the existing result aggregator; it is not treated as success or skipped.
 - Existing in-flight runs retain their original workflow definition; these limits apply to subsequent runs.
 - Commit: `61b8fc41b1e396e6f33151db22cf8722eacd6493`.
+
+
+## Recovery authorization and vault mutation receipt integrity — 2026-12-30
+
+- Recovery now has explicit regression coverage for capability revocation while fresh approval is pending and at the final pre-dispatch boundary. Both cases must cancel the checkpoint and prevent the adapter from running.
+- The encrypted vault mutation journal now binds each idempotency key to one tree, document identity, expected/replacement revisions, and resource identity. Receipt states advance only through the supported monotonic transitions; verified and conflict outcomes cannot be rewritten.
+- The create flow permits the documented `PENDING` to provider document-ID transition only when a `CREATING` receipt advances to `CREATED` or `CONFLICT`. Other document identity changes fail closed.
+- Added Android instrumentation regressions for receipt rollback, resource/document rebinding, and the create-conflict transition.
+- Implementation commits: `02f9bafe7c01d3972348a1f21ed3db3b4eda90d6`, `95b71ad77bf0da18164dee71a8dd929f1e86e339`, `9c7b5640749f836cd4ee80899db8768c3270bc4d`.
+- Verification: exact-head CI has not yet started for the latest commit. No local Gradle, emulator, or physical-device result is claimed.
+- Remaining: execute the Android regression suite, then continue physical process-kill and real local/cloud-backed Storage Access Framework provider acceptance.
