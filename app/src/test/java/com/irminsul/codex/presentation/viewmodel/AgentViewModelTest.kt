@@ -224,6 +224,21 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun cancellationWhileResolvingRecoveredStepStillClearsSavingState() = runTest {
+        val repository = FakeAgentRepository().apply {
+            getStepFailure = CancellationException("Step lookup was cancelled.")
+        }
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+
+        viewModel.resumeRecoveredStep("step-cancelled")
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSaving)
+        assertEquals(null, viewModel.uiState.value.error)
+    }
+
+    @Test
     fun deletingAgentAlsoDeletesItsRunHistory() = runTest {
         val repository = FakeAgentRepository()
         val viewModel = AgentViewModel(repository, successfulService())
@@ -272,6 +287,7 @@ class AgentViewModelTest {
         var ownedRunUpdateCount = 0
         var recoveryAttemptCount = 0
         var recoveryFailure: CancellationException? = null
+        var getStepFailure: CancellationException? = null
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun updateAgent(agent: AgentProfile) { agents[agent.id] = agent }
         override suspend fun getAgent(id: String) = agents[id]
@@ -287,7 +303,13 @@ class AgentViewModelTest {
             runs.values.filter { agentId == null || it.agentId == agentId }.sortedByDescending { it.createdAtEpochMillis }.take(limit)
         override suspend fun createStep(step: AgentExecutionStep) { steps[step.id] = step }
         override suspend fun updateStep(step: AgentExecutionStep) { steps[step.id] = step }
-        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun getStep(id: String): AgentExecutionStep? {
+            getStepFailure?.let { failure ->
+                getStepFailure = null
+                throw failure
+            }
+            return steps[id]
+        }
         override suspend fun listSteps(runId: String, limit: Int) =
             steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
         override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
