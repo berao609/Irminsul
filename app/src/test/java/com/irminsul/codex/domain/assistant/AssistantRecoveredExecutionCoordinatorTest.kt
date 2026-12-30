@@ -310,7 +310,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         }
 
         assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
-        assertEquals(5, capabilityChecks)
+        assertEquals(6, capabilityChecks)
         assertEquals(2, stateValidations)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
