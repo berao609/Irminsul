@@ -266,6 +266,7 @@ class AssistantConversationServiceImpl(
             clock = clock,
             executionJournal = journal
         ).registrations()
+        val coreToolIds = moduleRegistrations.mapTo(mutableSetOf()) { it.definition.id }
         val manifest = AssistantCapabilityManifest(
             id = CORE_CAPABILITY_ID,
             displayName = "Irminsul core tools",
