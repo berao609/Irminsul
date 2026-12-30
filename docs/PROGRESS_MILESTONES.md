@@ -4130,7 +4130,7 @@ The following safeguards were accepted before expanding the multi-model speciali
 
 ## Recovery dispatch capability revalidation — 2026-12-31
 
-- Recovery now rechecks the current capability and handler compatibility after the final authorization call, immediately before dispatch.
+- Recovery rechecks the current capability and handler compatibility after final authorization and again after the dispatcher's final asynchronous target-state validation, immediately before the effect adapter.
 - The final authorization call can suspend while grants or provider state change. A capability revoked during that interval previously passed the earlier check and could reach the effect driver.
-- Added a regression that revokes the capability inside the fourth authorization check and verifies the checkpoint fails closed without invoking the handler.
+- Added regressions for revocation during the final authorization call and during the dispatcher's final asynchronous target-state validation. Both prove the effect handler is not invoked.
 - Verification: source and regression reviewed. Exact-head unit, Android, and CodeQL checks are pending; no pass is claimed for this change.
