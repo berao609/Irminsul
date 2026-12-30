@@ -131,6 +131,35 @@ class AndroidVaultWriteRecoveryJournalTest {
 
 
     @Test
+    fun operationReceiptRejectsOversizedIdentityMetadataBeforeWriting() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val base = VaultMutationReceipt(
+            "bounded-receipt-" + System.currentTimeMillis(),
+            "content://test.provider/tree/vault",
+            "note.md",
+            "a".repeat(64),
+            "b".repeat(64),
+            "PREPARED"
+        )
+
+        try {
+            journal.writeOperationReceipt(base.copy(idempotencyKey = "k".repeat(513)))
+            fail("Oversized idempotency keys must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            // The receipt is rejected before any file is created.
+        }
+
+        try {
+            journal.writeOperationReceipt(base.copy(treeUri = "c".repeat(8193)))
+            fail("Oversized provider identities must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            // The receipt is rejected before any file is created.
+        }
+        assertNull(journal.readOperationReceipt(base.idempotencyKey))
+    }
+
+    @Test
     fun corruptCommittedWriteAheadRecordFailsClosedInsteadOfLookingAbsent() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val treeUri = "content://test.provider/tree/corrupt-journal"
