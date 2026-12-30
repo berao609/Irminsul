@@ -4119,23 +4119,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added an Android Room regression: terminalize a run with an unresolved external checkpoint, claim it with a successor worker, invoke stale terminal cleanup, and verify the successor lease remains current.
 - Verification for this head is pending; no local Android instrumentation result is claimed.
 
-## Vault delete postcondition verification — 2026-12-31
+## Vault provider mutation postcondition verification — 2026-12-31
 
-- Markdown deletion now verifies that the provider no longer exposes the document after it acknowledges the delete request. A provider that reports success but leaves the note present cannot cause the repository to report successful deletion or discard its offline copy.
-- Added an Android provider regression that acknowledges deletion without removing the document and verifies that the operation fails closed while preserving the canonical note.
-- This readback detects a false-positive acknowledgement. It does not resolve an ambiguous provider timeout or prove deletion when the provider is unavailable; those outcomes remain uncertain and require durable delete reconciliation.
-- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
-
-## Vault move destination verification — 2026-12-31
-
-- Markdown moves now verify that the returned provider document appears under the requested destination and no longer appears under the source folder.
-- Added an Android provider regression for a provider that acknowledges a move but returns the unchanged source document without placing it in the destination.
-- The check verifies the observed directory postcondition. It does not make SAF moves atomic or prove behavior for a provider that returns incomplete listings; provider qualification remains open.
-- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
-
-## Vault rename rollback content verification — 2026-12-31
-
-- Rename collision rollback now verifies both the restored filename and the exact original content revision. A provider that changes content during rollback cannot be reported as fully restored.
-- Added an Android provider regression that mutates the note during rollback and verifies the repository reports an unresolved vault conflict instead of claiming restoration.
-- The provider's resulting content is preserved for user inspection. The repository does not attempt another automatic overwrite.
-- Verification: source and regression diff reviewed. Android instrumentation and exact-head CI have not yet run.
+- Markdown deletion now verifies that the provider no longer exposes the document after a positive delete acknowledgement. It does not discard the offline copy when the document remains or metadata cannot be verified.
+- Markdown moves now verify that the returned document appears in the requested destination and no longer appears in the source folder.
+- Rename collision rollback now verifies both the original filename and exact content revision. A provider that changes content during rollback cannot be reported as fully restored.
+- Added Android provider regressions for false-positive delete and move acknowledgements, plus content mutation during rename rollback. The test provider models the Storage Access Framework delete-call contract.
+- These readbacks do not make provider operations atomic or resolve ambiguous timeouts. Unavailable providers, incomplete listings, and lost responses remain unresolved; durable rename/delete receipts and physical local/cloud provider qualification remain open.
+- Verification: source, fixtures, and regression diffs reviewed. Android instrumentation and exact-head CI have not yet completed.
