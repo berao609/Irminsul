@@ -519,7 +519,8 @@ class AssistantToolDispatcher(
         policy: AssistantToolExecutionPolicy,
         confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided,
         executionIdentity: AssistantToolExecutionIdentity? = null,
-        requireFreshConfirmation: Boolean = false
+        requireFreshConfirmation: Boolean = false,
+        preDispatchGuard: suspend () -> Boolean = { true }
     ): AssistantToolDispatchResult {
         val registration = registry.find(call.toolId)
             ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
@@ -573,6 +574,15 @@ class AssistantToolDispatcher(
             return result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The current target could not be verified.")
         }
         stateFailure(call, finalState)?.let { return it }
+        // Recovery authorization can change while current-state validation suspends.
+        // Evaluate the supplied guard after all validation and immediately before the effect adapter.
+        if (!preDispatchGuard()) {
+            return result(
+                call,
+                AssistantToolDispatchStatus.PERMISSION_DENIED,
+                "Current capability authorization changed before the effect could be dispatched."
+            )
+        }
         return try {
             when (val outcome = if (executionIdentity != null) {
                 (handler as AssistantDurableAsyncToolHandler).executeAsync(call.arguments, executionIdentity)
