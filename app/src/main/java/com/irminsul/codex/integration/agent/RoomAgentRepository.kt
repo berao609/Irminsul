@@ -147,12 +147,24 @@ class RoomAgentRepository(
 
 
     override suspend fun createStep(step: AgentExecutionStep) = withContext(ioDispatcher) {
-        val runRecord = dao.getRun(step.runId)
-            ?: error("Agent run '${step.runId}' no longer exists.")
-        check(cipher.decryptRun(runRecord).status == com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING) {
-            "Execution checkpoints can only be added to a running agent run."
+        val record = step.toExecutionStepRecord()
+        val inserted = dao.insertExecutionStepIfUnowned(
+            record.id,
+            record.runId,
+            record.sequence,
+            record.toolCallId,
+            record.idempotencyKey,
+            record.status,
+            record.createdAtEpochMillis,
+            record.updatedAtEpochMillis,
+            record.encryptedPayload,
+            record.resourceIdentitySha256,
+            record.providerConfigurationFingerprintSha256,
+            record.credentialGenerationReference
+        )
+        check(inserted != -1L) {
+            "The run is not running or has entered fenced ownership; create checkpoints with the active lease."
         }
-        dao.insertExecutionStep(step.toExecutionStepRecord())
     }
 
     override suspend fun updateStep(step: AgentExecutionStep) = withContext(ioDispatcher) {
