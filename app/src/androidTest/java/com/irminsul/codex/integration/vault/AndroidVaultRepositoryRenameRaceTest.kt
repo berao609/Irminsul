@@ -240,6 +240,43 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun renameRollbackDoesNotClaimRestorationWhenProviderChangesContent() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val external = "# Provider changed content during rollback.\n".toByteArray(Charsets.UTF_8)
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            contentBytesOnFourthRead = external
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        val error = assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.renameMarkdown(
+                    file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME
+                )
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains("vault may contain a duplicate"))
+        assertEquals(2, provider.renameCount)
+        assertEquals(4, provider.readCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+        assertTrue(provider.contentBytes.contentEquals(external))
+    }
+
+    @Test
     fun providerMoveAcknowledgementWithoutDestinationPlacementIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
@@ -322,6 +359,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         var contentBytes: ByteArray = ORIGINAL_CONTENT
         var externalBytesOnSecondRead: ByteArray? = null
         var contentBytesOnThirdRead: ByteArray? = null
+        var contentBytesOnFourthRead: ByteArray? = null
         var createDuplicateOnRename: Boolean = true
 
         override fun onCreate() = true
@@ -403,6 +441,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             readCount++
             if (readCount == 2) externalBytesOnSecondRead?.let { contentBytes = it }
             if (readCount == 3) contentBytesOnThirdRead?.let { contentBytes = it }
+            if (readCount == 4) contentBytesOnFourthRead?.let { contentBytes = it }
             val bytes = contentBytes.copyOf()
             val pipe = ParcelFileDescriptor.createReliablePipe()
             Thread {
