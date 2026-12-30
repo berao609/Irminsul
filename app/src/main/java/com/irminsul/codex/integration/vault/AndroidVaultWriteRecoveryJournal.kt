@@ -161,7 +161,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         }
 
     private fun readOperationReceiptLocked(idempotencyKey: String): VaultMutationReceipt? {
-        require(idempotencyKey.isNotBlank())
+        require(idempotencyKey.isNotBlank() && idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_CHARS)
         val baseFile = operationReceiptBaseFile(idempotencyKey)
         val stored = readAtomicFileOrNull(
             AtomicFile(baseFile),
