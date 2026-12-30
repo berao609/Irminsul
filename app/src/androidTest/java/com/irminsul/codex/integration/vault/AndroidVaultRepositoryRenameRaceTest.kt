@@ -111,7 +111,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val repository = AndroidVaultRepository(
             context = context,
             resolver = resolver,
-            permissionChecker = { _, write -> !write || ++writeChecks < 3 }
+            permissionChecker = { _, write -> !write || ++writeChecks < 2 }
         )
         val file = VaultFile(
             TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
@@ -127,7 +127,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         }
         assertEquals(0, provider.moveCount)
         assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
-        assertEquals(3, writeChecks)
+        assertEquals(2, writeChecks)
     }
 
     private class RenameDuplicateAppearingProvider(
