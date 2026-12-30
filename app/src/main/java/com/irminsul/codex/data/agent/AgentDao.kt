@@ -287,6 +287,27 @@ interface AgentDao {
         releasedAtEpochMillis: Long
     ): Int
 
+    /** Cleanup-only release: never clear a lease that is still owned by any worker. */
+    @Query("""
+        UPDATE agent_run_ownership
+        SET leaseExpiresAtEpochMillis = 0,
+            heartbeatAtEpochMillis = CASE
+                WHEN heartbeatAtEpochMillis > :releasedAtEpochMillis THEN heartbeatAtEpochMillis
+                ELSE :releasedAtEpochMillis
+            END
+        WHERE runId = :runId
+          AND ownerTokenHash IS NULL
+          AND EXISTS (
+              SELECT 1 FROM agent_runs
+              WHERE id = :runId
+                AND status IN ('COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED', 'REJECTED', 'LEASE_EXPIRED')
+          )
+    """)
+    suspend fun releaseTerminalRunOwnershipIfUnowned(
+        runId: String,
+        releasedAtEpochMillis: Long
+    ): Int
+
     @Query("SELECT * FROM agent_run_ownership WHERE runId = :runId")
     suspend fun getRunOwnership(runId: String): AgentRunOwnershipRecord?
 
