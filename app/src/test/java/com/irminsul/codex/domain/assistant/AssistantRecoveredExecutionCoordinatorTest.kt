@@ -58,7 +58,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(AssistantRecoveryResumeStatus.RESUMED, result.status)
         assertEquals(1, executions)
         assertEquals(listOf(step.idempotencyKey), keys)
-        assertEquals(4, authorizations)
+        assertEquals(5, authorizations)
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
 
         val duplicate = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
@@ -312,6 +312,46 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
         assertEquals(6, capabilityChecks)
         assertEquals(2, stateValidations)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun authorizationRevokedDuringFinalHandlerStateValidationPreventsEffect() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var stateValidations = 0
+        var authorizationChecks = 0
+        var authorizationAvailable = true
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler(
+                validate = {
+                    stateValidations++
+                    if (stateValidations == 2) authorizationAvailable = false
+                    AssistantToolStateValidation.Valid
+                }
+            ) {
+                executions++
+                AssistantToolExecutionOutcome.Success("must not execute")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizationChecks++
+                if (authorizationAvailable) AssistantExecutionAuthorization.Allowed
+                else AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
+        assertEquals(2, stateValidations)
+        assertEquals(5, authorizationChecks)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
     }
