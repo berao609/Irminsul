@@ -227,6 +227,24 @@ class AgentExecutionOwnershipFailureAtomicityTest {
             assertEquals(AgentRunStatus.RUNNING, repository.getRun("run-active-delete")?.status)
 
             assertTrue(repository.releaseRunOwnership(lease, now + 2))
+            assertThrows(Exception::class.java) {
+                runBlocking { repository.deleteAgent("agent-active-delete") }
+            }
+            assertEquals("agent-active-delete", database.agentDao().getAgent("agent-active-delete")?.id)
+            assertEquals(AgentRunStatus.RUNNING, repository.getRun("run-active-delete")?.status)
+
+            val recoveryLease = repository.claimRunOwnership(
+                "run-active-delete",
+                "worker-token-active-delete-recovery-0001",
+                now + 3,
+                60_000
+            ) ?: error("Could not reclaim the active run to finalize it safely.")
+            val interrupted = requireNotNull(repository.getRun("run-active-delete")).copy(
+                status = AgentRunStatus.INTERRUPTED,
+                result = "Execution stopped before deletion.",
+                finishedAtEpochMillis = now + 4
+            )
+            assertTrue(repository.updateRunOwned(interrupted, recoveryLease, now + 4))
             repository.deleteAgent("agent-active-delete")
             assertNull(database.agentDao().getAgent("agent-active-delete"))
             assertNull(repository.getRun("run-active-delete"))
