@@ -502,7 +502,9 @@ class AndroidVaultRepositoryRenameRaceTest {
                 "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                 else -> {
-                    if (hideDocumentMetadataAfterDeleteAcknowledgement && deleteAcknowledged && id == TARGET_ID) return cursor
+                    if (hideDocumentMetadataAfterDeleteAcknowledgement && deleteAcknowledged && id == TARGET_ID) {
+                        return cursor
+                    }
                     id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
                     id?.let(directories::get)?.let {
                         cursor.addRow(row(id, it, DocumentsContract.Document.MIME_TYPE_DIR,
