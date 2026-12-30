@@ -521,6 +521,106 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun persistedReceiptFromDifferentProviderConfigurationOrCredentialGenerationIsRejected() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val staleReceipt = AgentEffectReconciliationReceipt(
+            runId = step.runId,
+            stepId = step.id,
+            callId = step.toolCallId,
+            idempotencyKey = step.idempotencyKey,
+            adapterId = "test.external.adapter",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 400,
+            receiptPayloadJson = """{"provider_receipt":"old-credential"}""",
+            requestFingerprintSha256 = sha256(step.argumentsJson),
+            adapterVersion = "test-adapter-v1",
+            resourceIdentitySha256 = step.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = "d".repeat(64),
+            credentialGenerationReference = "22222222-2222-4222-8222-222222222222"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+            seedReceipt(staleReceipt)
+        }
+        var observations = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            externalReconciliationDispatcher {
+                observations++
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+            },
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, observations)
+        assertEquals(staleReceipt, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun providerIdentityIsRevalidatedBeforeAcceptingPreviouslyPersistedReceipt() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val receipt = AgentEffectReconciliationReceipt(
+            runId = step.runId,
+            stepId = step.id,
+            callId = step.toolCallId,
+            idempotencyKey = step.idempotencyKey,
+            adapterId = "test.external.adapter",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 400,
+            receiptPayloadJson = """{"provider_receipt":"current-credential"}""",
+            requestFingerprintSha256 = sha256(step.argumentsJson),
+            adapterVersion = "test-adapter-v1",
+            resourceIdentitySha256 = step.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = step.credentialGenerationReference
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+            seedReceipt(receipt)
+        }
+        var identityChecks = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            externalReconciliationDispatcher {
+                error("A persisted receipt must not trigger a new adapter observation.")
+            },
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) {
+            identityChecks++
+            identityChecks == 1
+        }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(2, identityChecks)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+        assertEquals(receipt, journal.getReconciliationReceipt(step.idempotencyKey))
+    }
+
+    @Test
     fun authorizationRevokedDuringAdapterObservationPreventsReceiptAcceptance() = runTest {
         val step = recoveryStep().copy(
             toolName = "test.external",
@@ -980,6 +1080,9 @@ class AssistantRecoveredExecutionCoordinatorTest {
         }
         override suspend fun getReconciliationReceipt(idempotencyKey: String) =
             receipts[idempotencyKey]?.sortedBy { it.observedAtEpochMillis }?.lastOrNull()
+        fun seedReceipt(receipt: AgentEffectReconciliationReceipt) {
+            receipts.getOrPut(receipt.idempotencyKey) { mutableListOf() }.add(receipt)
+        }
         fun listReconciliationObservations(idempotencyKey: String) = receipts[idempotencyKey].orEmpty().sortedBy { it.observedAtEpochMillis }
 
     }
