@@ -364,11 +364,18 @@ class AgentViewModel(
         }
         if (stepId.isBlank() || _uiState.value.runningAgentId != null || !beginSaving()) return
         viewModelScope.launch {
-            val runId = try { journal.getStep(stepId)?.runId } catch (_: Exception) { null }
+            var runId: String? = null
             try {
+                runId = journal.getStep(stepId)?.runId
                 val result = conversationService.resumeRecoveredStep(stepId, ::awaitToolConfirmation)
-                val refreshedSteps = runId?.let {
-                    runCatching { journal.listSteps(it, AgentExecutionJournal.MAX_PAGE_SIZE) }.getOrNull()
+                val refreshedSteps = runId?.let { id ->
+                    try {
+                        journal.listSteps(id, AgentExecutionJournal.MAX_PAGE_SIZE)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 _uiState.update {
                     it.copy(
@@ -403,8 +410,13 @@ class AgentViewModel(
                 val result = conversationService.reconcileUnknownEffect(stepId)
                 val runId = (repository as? AgentExecutionJournal)?.getStep(stepId)?.runId
                 val refreshed = runId?.let { id ->
-                    runCatching { (repository as? AgentExecutionJournal)?.listSteps(id, AgentExecutionJournal.MAX_PAGE_SIZE).orEmpty() }
-                        .getOrNull()
+                    try {
+                        (repository as? AgentExecutionJournal)?.listSteps(id, AgentExecutionJournal.MAX_PAGE_SIZE).orEmpty()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 _uiState.update { state ->
                     state.copy(
