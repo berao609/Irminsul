@@ -149,7 +149,13 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(step)
         )
         try {
-            withCurrentLease { current -> journal.updateStepOwned(awaiting, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+            withCurrentLease { current ->
+                journal.updateStepOwned(
+                    awaiting,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -219,7 +225,13 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(awaiting)
         )
         try {
-            withCurrentLease { current -> journal.updateStepOwned(approved, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+            withCurrentLease { current ->
+                journal.updateStepOwned(
+                    approved,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -243,7 +255,13 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(approved)
         )
         try {
-            withCurrentLease { current -> journal.updateStepOwned(executing, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+            withCurrentLease { current ->
+                journal.updateStepOwned(
+                    executing,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -258,7 +276,13 @@ class AssistantRecoveredExecutionCoordinator(
                     updatedAtEpochMillis = nextTimestamp(executing)
                 )
                 try {
-                    withCurrentLease { current -> journal.updateStepOwned(failed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+                    withCurrentLease { current ->
+                journal.updateStepOwned(
+                    failed,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -329,7 +353,13 @@ class AssistantRecoveredExecutionCoordinator(
             )
         }
         try {
-            withCurrentLease { current -> journal.updateStepOwned(terminal, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+            withCurrentLease { current ->
+                journal.updateStepOwned(
+                    terminal,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -606,7 +636,13 @@ class AssistantRecoveredExecutionCoordinator(
                         failureReason = null,
                         updatedAtEpochMillis = nextTimestamp(latest)
                     )
-                    withCurrentLease { current -> journal.updateStepOwned(confirmed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
+                    withCurrentLease { current ->
+                journal.updateStepOwned(
+                    confirmed,
+                    current,
+                    clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+            }
                     AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.RECONCILED_SUCCESS,
                         "The adapter independently confirmed the original external effect. No replay occurred."
