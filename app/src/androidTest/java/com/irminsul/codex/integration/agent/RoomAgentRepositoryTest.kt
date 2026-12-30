@@ -67,15 +67,15 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
-    fun deletingAgentCascadesItsRunHistory() = runBlocking {
+    fun deletingAgentCascadesTerminalRunHistory() = runBlocking {
         val agent = agent()
         repository.createAgent(agent)
         repository.createRun(completedRun())
         repository.createRun(AgentRun(
-            id = "run-delete", agentId = agent.id, prompt = "Delete history too.",
-            status = AgentRunStatus.RUNNING, createdAtEpochMillis = 300, startedAtEpochMillis = 301
+            id = "run-delete", agentId = agent.id, prompt = "Delete terminal history too.",
+            status = AgentRunStatus.INTERRUPTED, result = "Execution stopped without unresolved effects.",
+            createdAtEpochMillis = 300, startedAtEpochMillis = 301, finishedAtEpochMillis = 302
         ))
-        repository.createStep(executionStep().copy(id = "step-delete", runId = "run-delete"))
 
         repository.deleteAgent(agent.id)
 
