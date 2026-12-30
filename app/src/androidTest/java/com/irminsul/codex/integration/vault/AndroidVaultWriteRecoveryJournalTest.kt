@@ -131,6 +131,41 @@ class AndroidVaultWriteRecoveryJournalTest {
 
 
     @Test
+    fun createReceiptCannotConfirmOrConflictWithoutProviderDocumentIdentity() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val key = "pending-receipt-" + System.currentTimeMillis()
+        val prepared = VaultMutationReceipt(
+            key, "content://test.provider/tree/vault", "PENDING",
+            "a".repeat(64), "b".repeat(64), "PREPARED"
+        )
+        journal.writeOperationReceipt(prepared)
+
+        try {
+            journal.writeOperationReceipt(prepared.copy(state = "VERIFIED"))
+            fail("A create receipt without a provider document ID cannot be verified.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+
+        val creating = prepared.copy(state = "CREATING")
+        journal.writeOperationReceipt(creating)
+        try {
+            journal.writeOperationReceipt(creating.copy(state = "CONFLICT"))
+            fail("An ambiguous create without a provider document ID cannot be terminally classified.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+        assertEquals(creating, journal.readOperationReceipt(key))
+    }
+
+    @Test
     fun operationReceiptRejectsOversizedIdentityMetadataBeforeWriting() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val journal = AndroidVaultWriteRecoveryJournal(context)
