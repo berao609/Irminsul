@@ -17,6 +17,7 @@ import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -340,6 +341,31 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertTrue(error.message.orEmpty().contains("destination folder does not contain the returned document"))
         assertEquals(1, provider.moveCount)
         assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+    }
+
+    @Test
+    fun providerDeleteIsAcceptedWhenDocumentIsAbsentAfterAcknowledgement() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        repository.deleteMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT))
+
+        assertEquals(1, provider.deleteCount)
+        assertFalse(provider.children.containsKey(TARGET_ID))
     }
 
     @Test
