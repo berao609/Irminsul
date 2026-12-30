@@ -277,6 +277,46 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun capabilityRevokedDuringFinalHandlerStateValidationPreventsEffect() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var capabilityAvailable = true
+        var capabilityChecks = 0
+        var stateValidations = 0
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler(
+                validate = {
+                    stateValidations++
+                    if (stateValidations == 2) capabilityAvailable = false
+                    AssistantToolStateValidation.Valid
+                }
+            ) {
+                executions++
+                AssistantToolExecutionOutcome.Success("must not execute")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            recoveryCapabilityVerifier = {
+                capabilityChecks++
+                capabilityAvailable
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
+        assertEquals(5, capabilityChecks)
+        assertEquals(2, stateValidations)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun changedAuthorizationAfterApprovalPreventsDispatch() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep()
