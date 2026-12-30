@@ -600,6 +600,8 @@ class AndroidVaultRepository(
         }
         val created = try {
             DocumentsContract.createDocument(resolver, parentUri, MIME_MARKDOWN, safeName)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         } ?: throw VaultStorageException("The storage provider could not create this note.")
