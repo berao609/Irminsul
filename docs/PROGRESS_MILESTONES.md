@@ -1,3 +1,12 @@
+### Vault rename post-dispatch verification — 2026-12-31
+
+- The rename path now verifies the provider-returned filename exactly matches the requested safe filename and re-reads content at the returned document identity before reporting success.
+- This closes a gap where a provider could return a normalized/altered name or mutate note bytes during rename while the repository still returned a successful VaultFile.
+- Added an instrumentation regression that mutates content on the post-rename read and asserts the repository reports an uncertain changed-content outcome, preserves the provider-returned document, and does not claim success.
+- Commits: `e9ee685d836d903a6baf9ea4762fa27313aa654a`, `67ccbb35e156bebf3f6cdf64c777efff6a464bd0`.
+- Exact-head CI and emulator verification are pending. No local Gradle or physical-device result is claimed.
+- This does not implement durable rename/delete receipts; that remains an open high-priority recovery requirement.
+
 ### Vault destructive-mutation preflight hardening — 2026-12-31
 
 - Rename, move, and delete now revalidate persisted write permission immediately before provider mutation. Move checks again after resolving the source parent to keep the final authorization check close to dispatch.
