@@ -176,6 +176,68 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun capabilityRevokedWhileFreshApprovalIsPendingCancelsRecovery() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var capabilityChecks = 0
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            recoveryCapabilityVerifier = {
+                capabilityChecks++
+                capabilityChecks < 2
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(2, capabilityChecks)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun capabilityRevokedAtFinalPreDispatchBoundaryCancelsApprovedCheckpoint() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var capabilityChecks = 0
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("unexpected")
+            }),
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            recoveryCapabilityVerifier = {
+                capabilityChecks++
+                capabilityChecks < 4
+            }
+        )
+
+        val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(4, capabilityChecks)
+        assertEquals(0, executions)
+        assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
     fun changedAuthorizationAfterApprovalPreventsDispatch() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep()
