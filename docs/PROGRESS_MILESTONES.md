@@ -4066,3 +4066,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Implementation commits: `02f9bafe7c01d3972348a1f21ed3db3b4eda90d6`, `95b71ad77bf0da18164dee71a8dd929f1e86e339`, `9c7b5640749f836cd4ee80899db8768c3270bc4d`, `d3c415c156c766b1f774604aedfa3fc6cd4018dd`, `48c90fde03ac0ed5bd494df042ce6ef31851f667`, `6158c2bf337c72a9d488da624edb8d02d4e2cc2a`, `27c66a07c8b2086409107b1ae87339b06ff6d621`, `2541c36d1af9b4f2eb839980b599631e1f0a47e6`, `78b059fbc84577edbdf94fa10763946b5ecb8df2`, `3d71c71da84d618452819b7106c53b83de6a8952`, `e8106e932210f5cebc358ddbb704b6031a71b171`, `1092ab46ee084b0ba4926e5d3babef398fbfdf29`, `e0a4e8c0d3ec627353b9dcdc697948e240a79e50`, `cce593a3469e79e2cd26590d2ed001d46a14b4b1`, `9dc85bea486a6c0b7ea42cf9af2f1b3844cf3332`, `a980b659cc39320064d6abfdba90906091cd0692`.
 - Verification: latest exact-head CI is pending/running. No local Gradle, emulator, or physical-device result is claimed.
 - Remaining: execute the Android regression suite, then continue physical process-kill and real local/cloud-backed Storage Access Framework provider acceptance.
+
+## Agent recovery cancellation propagation — 2026-12-30
+
+- The Agent ViewModel's fallback finalization path caught all exceptions from owner-fenced recovery. This also swallowed coroutine cancellation and could continue as if recovery had failed normally.
+- The fallback now rethrows cancellation and only suppresses ordinary recovery errors. It does not terminalize the run when recovery is cancelled.
+- Added a regression that forces conversation finalization to fail, cancels the owner-fenced recovery step, and verifies that the run remains nonterminal and no ordinary error is reported.
+- Verification baseline: exact parent head `f6150e5a11f9dcc215a0d65aaf31924b98b1c512` passed Android, Backend Service, Rust Backend, and CodeQL. Its Android job completed the ordinary instrumentation suite and the explicit process-kill setup/verification phases on the CI emulator. This is not physical-device acceptance.
+- Verification for the new code head is pending. No local Gradle or physical-device result is claimed.
