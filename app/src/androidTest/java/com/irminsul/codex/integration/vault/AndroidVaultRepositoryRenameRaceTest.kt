@@ -64,6 +64,38 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(REQUESTED_NAME.uppercase(), provider.children[COMPETING_ID])
     }
 
+    @Test
+    fun revokedWritePermissionImmediatelyBeforeRenamePreventsProviderMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        var writeChecks = 0
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, write -> !write || ++writeChecks < 2 }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.renameMarkdown(
+                    file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME
+                )
+            }
+        }
+        assertEquals(0, provider.renameCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+        assertEquals(2, writeChecks)
+    }
+
     private class RenameDuplicateAppearingProvider(
         private val treeUri: Uri
     ) : ContentProvider() {
