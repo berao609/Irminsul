@@ -18,10 +18,12 @@ import java.util.concurrent.CancellationException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 enum class AssistantRecoveryResumeStatus { RESUMED, RECONCILED_SUCCESS, RECONCILED_FAILURE, CONFLICT, UNSUPPORTED, BLOCKED, DENIED, FAILED, OUTCOME_UNKNOWN }
@@ -66,18 +68,49 @@ class AssistantRecoveredExecutionCoordinator(
         }
         val ownership = journal as? AgentRunOwnershipRepository
             ?: return blocked("Durable run ownership is unavailable; recovery was not attempted.")
-        val lease = ownership.claimRunOwnership(
+        var lease = ownership.claimRunOwnership(
             run.id,
             UUID.randomUUID().toString().replace("-", ""),
             clock.millis().coerceAtLeast(0),
             RECOVERY_LEASE_DURATION_MILLIS
         ) ?: return blocked("Another worker owns this recovery attempt.")
+        val leaseMutex = Mutex()
+        suspend fun <T> withCurrentLease(block: suspend (AgentRunLease) -> T): T {
+            leaseMutex.lock()
+            try {
+                return block(checkNotNull(lease) { "Recovery ownership lease is unavailable." })
+            } finally {
+                leaseMutex.unlock()
+            }
+        }
+        suspend fun releaseCurrentLease() {
+            leaseMutex.lock()
+            try {
+                val current = lease ?: return
+                ownership.releaseRunOwnership(
+                    current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+                lease = null
+            } finally {
+                leaseMutex.unlock()
+            }
+        }
+        suspend fun cancelCurrent(stepToCancel: AgentExecutionStep) {
+            withCurrentLease { current -> cancel(stepToCancel, current) }
+        }
         val heartbeat = CoroutineScope(currentCoroutineContext()).launch {
             while (isActive) {
                 delay(RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS)
-                check(ownership.renewRunOwnership(
-                    lease, clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
-                ) != null) { "Recovery ownership lease was lost." }
+                val renewed = withCurrentLease { current ->
+                    val next = ownership.renewRunOwnership(
+                        current,
+                        clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis),
+                        RECOVERY_LEASE_DURATION_MILLIS
+                    )
+                    if (next != null) lease = next
+                    next
+                }
+                check(renewed != null) { "Recovery ownership lease was lost." }
             }
         }
         try {
@@ -99,7 +132,7 @@ class AssistantRecoveredExecutionCoordinator(
             step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
         ) return blocked("The current tool handler no longer matches the persisted local-idempotency guarantee.")
         if (!recoveryCapabilityVerifier(step)) {
-            cancel(step, lease)
+            cancel(stepToCancel)
             return blocked("The tool capability is no longer granted; recovery was cancelled.")
         }
 
@@ -116,14 +149,21 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(step)
         )
         try {
-            journal.updateStepOwned(awaiting, lease, clock.millis().coerceAtLeast(0))
+            withCurrentLease { current -> journal.updateStepOwned(awaiting, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             return blocked("Another recovery request claimed or changed this checkpoint.")
         }
 
-        val identity = executionIdentity(awaiting, lease)
+        val identity = executionIdentity(awaiting) { beforeImage ->
+            withCurrentLease { current ->
+                val now = clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                journal.recordMutationBeforeImageOwned(
+                    step.id, beforeImage, now, current, now
+                )
+            }
+        }
         val preview = dispatcher.dispatchAsync(
             call = call,
             policy = policy,
@@ -131,7 +171,7 @@ class AssistantRecoveredExecutionCoordinator(
             requireFreshConfirmation = true
         )
         if (preview.status != AssistantToolDispatchStatus.CONFIRMATION_REQUIRED) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.BLOCKED,
                 "The current target or tool configuration failed validation; no replay occurred.",
@@ -142,16 +182,16 @@ class AssistantRecoveredExecutionCoordinator(
         val confirmation = try {
             confirmationProvider(call, preview)
         } catch (cancelled: CancellationException) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             throw cancelled
         } catch (_: Exception) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             return blocked("Fresh approval could not be obtained; recovery was cancelled.")
         }
         if (confirmation !is AssistantToolConfirmation.Approved ||
             confirmation.callId != call.callId || confirmation.arguments != call.arguments
         ) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             return AssistantRecoveryResumeResult(
                 AssistantRecoveryResumeStatus.DENIED,
                 "The exact recovered action was not approved; nothing was replayed."
@@ -159,18 +199,18 @@ class AssistantRecoveredExecutionCoordinator(
         }
 
         if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             return blocked("The tool capability changed while approval was pending.")
         }
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(awaiting, lease)
+                cancel(stepToCancel)
                 return blocked("Authorization changed while approval was pending: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
         if (!recoveryCapabilityVerifier(step)) {
-            cancel(awaiting, lease)
+            cancel(stepToCancel)
             return blocked("The tool capability changed while approval was pending.")
         }
 
@@ -179,7 +219,7 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(awaiting)
         )
         try {
-            journal.updateStepOwned(approved, lease, clock.millis().coerceAtLeast(0))
+            withCurrentLease { current -> journal.updateStepOwned(approved, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -188,13 +228,13 @@ class AssistantRecoveredExecutionCoordinator(
 
         when (val authorization = authorizer.authorize()) {
             is AssistantExecutionAuthorization.Blocked -> {
-                cancel(approved, lease)
+                cancel(stepToCancel)
                 return blocked("Authorization changed before dispatch: ${authorization.reason}.")
             }
             AssistantExecutionAuthorization.Allowed -> Unit
         }
         if (!recoveryCapabilityVerifier(step) || !dispatcher.isRecoveryHandlerCompatible(step)) {
-            cancel(approved, lease)
+            cancel(stepToCancel)
             return blocked("The tool capability changed before dispatch.")
         }
 
@@ -203,7 +243,7 @@ class AssistantRecoveredExecutionCoordinator(
             updatedAtEpochMillis = nextTimestamp(approved)
         )
         try {
-            journal.updateStepOwned(executing, lease, clock.millis().coerceAtLeast(0))
+            withCurrentLease { current -> journal.updateStepOwned(executing, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -218,7 +258,7 @@ class AssistantRecoveredExecutionCoordinator(
                     updatedAtEpochMillis = nextTimestamp(executing)
                 )
                 try {
-                    journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0))
+                    withCurrentLease { current -> journal.updateStepOwned(failed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -239,7 +279,7 @@ class AssistantRecoveredExecutionCoordinator(
                 updatedAtEpochMillis = nextTimestamp(executing)
             )
             try {
-                journal.updateStepOwned(failed, lease, clock.millis().coerceAtLeast(0))
+                withCurrentLease { current -> journal.updateStepOwned(failed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -282,7 +322,7 @@ class AssistantRecoveredExecutionCoordinator(
             )
         }
         try {
-            journal.updateStepOwned(terminal, lease, clock.millis().coerceAtLeast(0))
+            withCurrentLease { current -> journal.updateStepOwned(terminal, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -299,11 +339,9 @@ class AssistantRecoveredExecutionCoordinator(
         }
         return AssistantRecoveryResumeResult(status, dispatch.message, dispatch)
         } finally {
-            heartbeat.cancel()
             withContext(NonCancellable) {
-                ownership.releaseRunOwnership(
-                    lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                )
+                heartbeat.cancelAndJoin()
+                releaseCurrentLease()
             }
         }
     }
@@ -361,16 +399,44 @@ class AssistantRecoveredExecutionCoordinator(
                 AssistantRecoveryResumeStatus.UNSUPPORTED,
                 "No current adapter exposes an independent reconciliation contract. The external effect remains unknown."
             )
-        val lease = ownership.claimRunOwnership(
+        var lease = ownership.claimRunOwnership(
             run.id, UUID.randomUUID().toString().replace("-", ""),
             clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
         ) ?: return blocked("Another worker owns this reconciliation attempt.")
+        val leaseMutex = Mutex()
+        suspend fun <T> withCurrentLease(block: suspend (AgentRunLease) -> T): T {
+            leaseMutex.lock()
+            try {
+                return block(checkNotNull(lease) { "Reconciliation ownership lease is unavailable." })
+            } finally {
+                leaseMutex.unlock()
+            }
+        }
+        suspend fun releaseCurrentLease() {
+            leaseMutex.lock()
+            try {
+                val current = lease ?: return
+                ownership.releaseRunOwnership(
+                    current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                )
+                lease = null
+            } finally {
+                leaseMutex.unlock()
+            }
+        }
         val heartbeat = CoroutineScope(currentCoroutineContext()).launch {
             while (isActive) {
                 delay(RECOVERY_LEASE_HEARTBEAT_INTERVAL_MILLIS)
-                check(ownership.renewRunOwnership(
-                    lease, clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
-                ) != null) { "Reconciliation ownership lease was lost." }
+                val renewed = withCurrentLease { current ->
+                    val next = ownership.renewRunOwnership(
+                        current,
+                        clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis),
+                        RECOVERY_LEASE_DURATION_MILLIS
+                    )
+                    if (next != null) lease = next
+                    next
+                }
+                check(renewed != null) { "Reconciliation ownership lease was lost." }
             }
         }
         return try {
@@ -495,7 +561,11 @@ class AssistantRecoveredExecutionCoordinator(
                             credentialGenerationReference = step.credentialGenerationReference
                         )
                 }
-                receiptRepository.persistReconciliationReceipt(mapped, lease, clock.millis().coerceAtLeast(0))
+                withCurrentLease { current ->
+                    receiptRepository.persistReconciliationReceipt(
+                        mapped, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
+                    )
+                }
                 receiptRepository.getReconciliationReceipt(step.idempotencyKey)
                     ?.takeIf { it.observationId == mapped.observationId }
                     ?: error("Reconciliation observation was not durable after persistence.")
@@ -529,7 +599,7 @@ class AssistantRecoveredExecutionCoordinator(
                         failureReason = null,
                         updatedAtEpochMillis = nextTimestamp(latest)
                     )
-                    journal.updateStepOwned(confirmed, lease, clock.millis().coerceAtLeast(0))
+                    withCurrentLease { current -> journal.updateStepOwned(confirmed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
                     AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.RECONCILED_SUCCESS,
                         "The adapter independently confirmed the original external effect. No replay occurred."
@@ -556,7 +626,7 @@ class AssistantRecoveredExecutionCoordinator(
                             .take(AgentExecutionStep.MAX_FAILURE_CHARS),
                         updatedAtEpochMillis = nextTimestamp(latest)
                     )
-                    journal.updateStepOwned(confirmed, lease, clock.millis().coerceAtLeast(0))
+                    withCurrentLease { current -> journal.updateStepOwned(confirmed, current, clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)) }
                     AssistantRecoveryResumeResult(
                         AssistantRecoveryResumeStatus.RECONCILED_FAILURE,
                         "The adapter independently confirmed that the original external effect failed. No replay occurred."
@@ -565,11 +635,9 @@ class AssistantRecoveredExecutionCoordinator(
 
             }
         } finally {
-            heartbeat.cancel()
             withContext(NonCancellable) {
-                ownership.releaseRunOwnership(
-                    lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                )
+                heartbeat.cancelAndJoin()
+                releaseCurrentLease()
             }
         }
     }
@@ -583,7 +651,10 @@ class AssistantRecoveredExecutionCoordinator(
             false
         }
 
-    private fun executionIdentity(step: AgentExecutionStep, lease: AgentRunLease) = AssistantToolExecutionIdentity(
+    private fun executionIdentity(
+        step: AgentExecutionStep,
+        recordBeforeImage: suspend (String) -> Unit
+    ) = AssistantToolExecutionIdentity(
         runId = step.runId,
         stepId = step.id,
         callId = step.toolCallId,
@@ -594,11 +665,7 @@ class AssistantRecoveredExecutionCoordinator(
             .joinToString("") { "%02x".format(it) },
         providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
         credentialGenerationReference = step.credentialGenerationReference
-    ) { beforeImage ->
-        journal.recordMutationBeforeImageOwned(
-            step.id, beforeImage, clock.millis().coerceAtLeast(0), lease, clock.millis().coerceAtLeast(0)
-        )
-    }
+    , recordBeforeImage)
 
     private suspend fun cancel(step: AgentExecutionStep, lease: AgentRunLease) {
         val latest = journal.getStep(step.id) ?: return
@@ -610,7 +677,7 @@ class AssistantRecoveredExecutionCoordinator(
             status = AgentExecutionStepStatus.CANCELLED,
             failureReason = null,
             updatedAtEpochMillis = nextTimestamp(latest)
-        ), lease, clock.millis().coerceAtLeast(0))
+        ), lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
     }
 
     private fun nextTimestamp(step: AgentExecutionStep) =
