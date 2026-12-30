@@ -55,7 +55,7 @@ class RoomAgentRepository(
     override suspend fun deleteAgent(id: String) = withContext(ioDispatcher) {
         val deleted = dao.deleteAgentIfNoActiveRunOwner(id, clock.millis().coerceAtLeast(0))
         check(deleted == 1) {
-            "The agent cannot be deleted while one of its runs has an active execution owner."
+            "The agent is missing or one of its runs still has an active execution owner."
         }
     }
 
