@@ -987,10 +987,10 @@ class AndroidVaultRepository(
                 } catch (_: VaultNameCollisionException) {
                     throw VaultStorageException("A file with that name already exists in the destination folder.")
                 }
+                val sourceParentUri = resolveDirectory(tree, sourceParentPath)
                 if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
                     throw VaultConflictException()
                 }
-                val sourceParentUri = resolveDirectory(tree, sourceParentPath)
                 requireCurrentWritePermission(tree)
                 val movedUri = DocumentsContract.moveDocument(
                     resolver, sourceUri, sourceParentUri, targetParentUri
