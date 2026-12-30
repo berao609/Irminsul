@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Bundle
 import android.os.CancellationSignal
 import androidx.test.core.app.ApplicationProvider
@@ -64,6 +65,31 @@ class AndroidVaultRepositoryProviderFailureTest {
 
         assertThrows(CancellationException::class.java) {
             runBlocking { repository.currentVault() }
+        }
+        Unit
+    }
+
+    @Test
+    fun cancellationFromSafCreateCallIsPropagated() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resolver = MockContentResolver(context).apply {
+            addProvider(AUTHORITY, CancellationCreateProvider().also { provider ->
+                provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            })
+        }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root")
+            .commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking { repository.createMarkdown("cancelled.md", "content", "") }
         }
         Unit
     }
@@ -131,6 +157,24 @@ class AndroidVaultRepositoryProviderFailureTest {
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
             selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
             return android.database.MatrixCursor(arrayOf("unexpected_column"))
+        }
+    }
+
+    private class CancellationCreateProvider : NullCursorProvider() {
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+            return android.database.MatrixCursor(arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ))
+        }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method == DocumentsContract.METHOD_CREATE_DOCUMENT) {
+                throw CancellationException("Provider create cancelled by test.")
+            }
+            return super.call(method, arg, extras)
         }
     }
 
