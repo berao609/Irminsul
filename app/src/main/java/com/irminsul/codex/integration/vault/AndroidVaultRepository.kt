@@ -1143,6 +1143,14 @@ class AndroidVaultRepository(
         if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
             throw VaultStorageException("The storage provider did not confirm deletion.")
         }
+        // A positive provider acknowledgement is not enough to establish the postcondition.
+        // Some providers can return success while the document remains visible.
+        val remaining = queryMetadata(sourceUri)
+        if (remaining != null) {
+            throw VaultStorageException(
+                "The storage provider acknowledged deletion, but the note is still present. The deletion was not treated as successful."
+            )
+        }
         removeOfflineCopyBestEffort(tree.toString(), file)
         Unit
     }
