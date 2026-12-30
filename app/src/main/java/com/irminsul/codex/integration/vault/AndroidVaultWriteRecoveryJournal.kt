@@ -116,11 +116,27 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     suspend fun writeOperationReceipt(record: VaultMutationReceipt) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             requireWritableRoot()
-            require(record.idempotencyKey.isNotBlank())
-            require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
-            require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-            require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
-            require(record.resourceIdentitySha256 == null || record.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+            validateOperationReceipt(record)
+            val previous = readOperationReceiptLocked(record.idempotencyKey)
+            if (previous != null) {
+                check(previous.treeUri == record.treeUri &&
+                    previous.expectedRevision == record.expectedRevision &&
+                    previous.replacementRevision == record.replacementRevision &&
+                    previous.resourceIdentitySha256 == record.resourceIdentitySha256
+                ) { "The idempotency key is already bound to a different vault mutation." }
+                val documentIdentityMatches = previous.documentId == record.documentId ||
+                    (previous.documentId == "PENDING" &&
+                        previous.state == "CREATING" &&
+                        record.documentId != "PENDING" &&
+                        record.state in setOf("CREATED", "CONFLICT"))
+                check(documentIdentityMatches) {
+                    "The provider document identity changed for an existing vault mutation."
+                }
+                check(isAllowedReceiptTransition(previous, record)) {
+                    "The vault mutation receipt cannot move backwards or change a terminal outcome."
+                }
+                if (previous == record) return@synchronized
+            }
             val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
@@ -138,42 +154,62 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
 
     suspend fun readOperationReceipt(idempotencyKey: String): VaultMutationReceipt? =
         withContext(Dispatchers.IO) {
-            synchronized(LOCK) {
-                require(idempotencyKey.isNotBlank())
-                val baseFile = operationReceiptBaseFile(idempotencyKey)
-                val stored = readAtomicFileOrNull(
-                    AtomicFile(baseFile),
-                    baseFile,
-                    "The encrypted vault operation receipt could not be read."
-                ) ?: return@synchronized null
-                if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_RECEIPT_BYTES) {
-                    throw IllegalStateException("The encrypted vault operation receipt is invalid.")
-                }
-                try {
-                    val cipher = Cipher.getInstance(TRANSFORMATION)
-                    cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES)))
-                    cipher.updateAAD(operationAad(idempotencyKey))
-                    val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
-                    check(json.getInt("version") == VERSION)
-                    VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
-                        json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"),
-                        json.optString("resourceIdentitySha256").takeIf { it.isNotBlank() && it != "null" })
-                        .also {
-                            check(it.expectedRevision.matches(Regex("[0-9a-f]{64}")))
-                            check(it.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-                            check(it.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
-                            check(it.resourceIdentitySha256 == null || it.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
-                        }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    throw IllegalStateException(
-                        "The encrypted vault operation receipt is invalid or cannot be authenticated.",
-                        error
-                    )
-                }
-            }
+            synchronized(LOCK) { readOperationReceiptLocked(idempotencyKey) }
         }
+
+    private fun readOperationReceiptLocked(idempotencyKey: String): VaultMutationReceipt? {
+        require(idempotencyKey.isNotBlank())
+        val baseFile = operationReceiptBaseFile(idempotencyKey)
+        val stored = readAtomicFileOrNull(
+            AtomicFile(baseFile),
+            baseFile,
+            "The encrypted vault operation receipt could not be read."
+        ) ?: return null
+        if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_RECEIPT_BYTES) {
+            throw IllegalStateException("The encrypted vault operation receipt is invalid.")
+        }
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(TAG_BITS, stored.copyOfRange(0, IV_BYTES)))
+            cipher.updateAAD(operationAad(idempotencyKey))
+            val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
+            check(json.getInt("version") == VERSION)
+            return VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
+                json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"),
+                json.optString("resourceIdentitySha256").takeIf { it.isNotBlank() && it != "null" })
+                .also(::validateOperationReceipt)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "The encrypted vault operation receipt is invalid or cannot be authenticated.",
+                error
+            )
+        }
+    }
+
+    private fun validateOperationReceipt(record: VaultMutationReceipt) {
+        require(record.idempotencyKey.isNotBlank())
+        require(record.treeUri.isNotBlank() && record.documentId.isNotBlank())
+        require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
+        require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
+        require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
+        require(record.resourceIdentitySha256 == null || record.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+    }
+
+    private fun isAllowedReceiptTransition(
+        previous: VaultMutationReceipt,
+        next: VaultMutationReceipt
+    ): Boolean {
+        if (previous == next) return true
+        return when (previous.state) {
+            "PREPARED" -> next.state == "CREATING" || next.state == "VERIFIED"
+            "CREATING" -> next.state == "CREATED" || next.state == "CONFLICT"
+            "CREATED" -> next.state == "VERIFIED" || next.state == "CONFLICT"
+            "VERIFIED", "CONFLICT" -> false
+            else -> false
+        }
+    }
 
     private fun operationReceiptBaseFile(idempotencyKey: String): File =
         File(root, "operation-${sha256(idempotencyKey)}.receipt")
