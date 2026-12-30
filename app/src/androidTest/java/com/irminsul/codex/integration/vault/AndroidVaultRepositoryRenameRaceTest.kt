@@ -96,11 +96,48 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(2, writeChecks)
     }
 
+    @Test
+    fun revokedWritePermissionAfterMovePreflightPreventsProviderMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            directories["destination-id"] = "destination"
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        var writeChecks = 0
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, write -> !write || ++writeChecks < 3 }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.moveMarkdown(
+                    file, VaultContentRevision.from(ORIGINAL_CONTENT), "destination"
+                )
+            }
+        }
+        assertEquals(0, provider.moveCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+        assertEquals(3, writeChecks)
+    }
+
     private class RenameDuplicateAppearingProvider(
         private val treeUri: Uri
     ) : ContentProvider() {
         val children = linkedMapOf(TARGET_ID to ORIGINAL_NAME)
+        val directories = linkedMapOf<String, String>()
         var renameCount = 0
+            private set
+        var moveCount = 0
             private set
 
         override fun onCreate() = true
@@ -115,18 +152,34 @@ class AndroidVaultRepositoryRenameRaceTest {
             val cursor = MatrixCursor(DOCUMENT_COLUMNS)
             if (uri.pathSegments.lastOrNull() == "children") {
                 children.forEach { (id, name) -> cursor.addRow(row(id, name)) }
+                directories.forEach { (id, name) ->
+                    cursor.addRow(row(id, name, DocumentsContract.Document.MIME_TYPE_DIR,
+                        DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                }
                 return cursor
             }
             val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
             when (id) {
                 "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
-                else -> id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
+                else -> {
+                    id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
+                    id?.let(directories::get)?.let {
+                        cursor.addRow(row(id, it, DocumentsContract.Document.MIME_TYPE_DIR,
+                            DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                    }
+                }
             }
             return cursor
         }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method == METHOD_MOVE_DOCUMENT) {
+                moveCount++
+                val source = extras?.getParcelable<Uri>(EXTRA_URI)
+                    ?: throw IllegalArgumentException("Missing source document URI.")
+                return Bundle().apply { putParcelable(EXTRA_URI, source) }
+            }
             if (method != METHOD_RENAME_DOCUMENT) return super.call(method, arg, extras)
             val source = extras?.getParcelable<Uri>(EXTRA_URI)
                 ?: throw IllegalArgumentException("Missing source document URI.")
@@ -161,7 +214,8 @@ class AndroidVaultRepositoryRenameRaceTest {
             id: String,
             name: String,
             mimeType: String = "text/markdown",
-            flags: Int = DocumentsContract.Document.FLAG_SUPPORTS_WRITE
+            flags: Int = DocumentsContract.Document.FLAG_SUPPORTS_WRITE or
+                DocumentsContract.Document.FLAG_SUPPORTS_MOVE
         ) = arrayOf<Any?>(
             id,
             name,
@@ -179,6 +233,7 @@ class AndroidVaultRepositoryRenameRaceTest {
 
     private companion object {
         const val METHOD_RENAME_DOCUMENT = "android:renameDocument"
+        const val METHOD_MOVE_DOCUMENT = "android:moveDocument"
         const val EXTRA_URI = "uri"
         const val AUTHORITY = "com.irminsul.test.vault-rename-race"
         const val TARGET_ID = "rename-target"
