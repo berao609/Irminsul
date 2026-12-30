@@ -19,7 +19,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -161,26 +160,32 @@ class AssistantAgentOrchestrator(
             }
         } else null
         val executionLeaseMutex = Mutex()
-        suspend fun <T> withCurrentExecutionLease(block: suspend (AgentRunLease) -> T): T =
-            executionLeaseMutex.withLock {
-                block(checkNotNull(executionLease) { "The durable execution lease is no longer available." })
+        suspend fun <T> withCurrentExecutionLease(block: suspend (AgentRunLease) -> T): T {
+            executionLeaseMutex.lock()
+            try {
+                return block(checkNotNull(executionLease) { "The durable execution lease is no longer available." })
+            } finally {
+                executionLeaseMutex.unlock()
             }
+        }
         suspend fun releaseCurrentExecutionLease() {
-            executionLeaseMutex.withLock {
-                val current = executionLease ?: return@withLock
+            executionLeaseMutex.lock()
+            try {
+                val current = executionLease ?: return
                 ownershipRepository?.releaseRunOwnership(
                     current,
                     clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis)
                 )
                 executionLease = null
+            } finally {
+                executionLeaseMutex.unlock()
             }
         }
         val heartbeatJob = if (executionLease != null) {
             CoroutineScope(currentCoroutineContext()).launch {
                 while (isActive) {
                     delay(EXECUTION_LEASE_HEARTBEAT_INTERVAL_MILLIS)
-                    val renewed = executionLeaseMutex.withLock {
-                        val current = executionLease ?: return@withLock null
+                    val renewed = withCurrentExecutionLease { current ->
                         val next = ownershipRepository!!.renewRunOwnership(
                             current,
                             clock.millis().coerceAtLeast(current.heartbeatAtEpochMillis),
