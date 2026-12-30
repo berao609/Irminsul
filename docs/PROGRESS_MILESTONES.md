@@ -1,3 +1,12 @@
+## Android exact-head failure corrections — 2026-12-30
+
+- The Android workflow on 50114b65 passed lint and APK build/signature/upload, but failed one unit test and two instrumentation tests. The aggregate gate correctly reported both test phases as failures.
+- The unit failure exposed a cancellation-path bug: cancellation thrown by fallback recovery occurs inside an existing catch block, so the sibling cancellation handler cannot observe it. The finally block then launched a refresh that classified the just-cancelled queued run as an orphan and changed it to INTERRUPTED. Both cancellation handlers now mark cancellation before rethrowing, and cancelled runs skip the immediate orphan-recovery refresh. The existing regression requires the run to remain QUEUED, with no UI error and saving state cleared.
+- The Room ownership regression had an invalid fixture timestamp (updatedAtEpochMillis earlier than createdAtEpochMillis). Corrected the fixture to satisfy the domain invariant; production validation remains unchanged.
+- The vault move regression reused the shared provider document identity and left its intentionally retained recovery record behind. That contaminated the later verified-update test. The move fixture now uses a unique document ID and clears its test journal in finally, after asserting that the ambiguous journal was retained during the operation.
+- Corrections are committed on PR #132. Exact-head CI on the final code/documentation head is required before these fixes are considered verified. No local Gradle or physical-device result is claimed.
+
+---
 ## Owner-fenced execution-path audit — 2026-12-30
 
 - Auditing the production Room journal exposed an unowned checkpoint-insert path: legacy `createStep` validated that a run was RUNNING but did not reject an existing run-ownership lease. Unlike the owner-bound insert, the legacy path could therefore append a checkpoint after ownership had been claimed.
