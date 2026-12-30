@@ -448,7 +448,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             private set
         var acknowledgeDeleteWithoutRemoving: Boolean = false
         var hideDocumentMetadataAfterDeleteAcknowledgement: Boolean = false
-            private set
+        private var deleteAcknowledged = false
         var readCount = 0
             private set
         var contentBytes: ByteArray = ORIGINAL_CONTENT
@@ -487,7 +487,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                 else -> {
-                    if (hideDocumentMetadataAfterDeleteAcknowledgement && id == TARGET_ID) return cursor
+                    if (hideDocumentMetadataAfterDeleteAcknowledgement && deleteAcknowledged && id == TARGET_ID) return cursor
                     id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
                     id?.let(directories::get)?.let {
                         cursor.addRow(row(id, it, DocumentsContract.Document.MIME_TYPE_DIR,
@@ -507,7 +507,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                     val id = DocumentsContract.getDocumentId(source)
                     children.remove(id)
                 } else if (hideDocumentMetadataAfterDeleteAcknowledgement) {
-                    hideDocumentMetadataAfterDeleteAcknowledgement = true
+                    deleteAcknowledged = true
                 }
                 return Bundle().apply { putBoolean(EXTRA_RESULT, true) }
             }
