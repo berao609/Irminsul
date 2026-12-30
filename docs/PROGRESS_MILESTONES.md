@@ -2,8 +2,8 @@
 
 - Auditing the production Room journal exposed an unowned checkpoint-insert path: legacy `createStep` validated that a run was RUNNING but did not reject an existing run-ownership lease. Unlike the owner-bound insert, the legacy path could therefore append a checkpoint after ownership had been claimed.
 - Replaced unowned checkpoint insertion with a conditional SQL insert that requires a RUNNING run and atomically rejects any existing ownership row. Added the same ownership-row predicate to legacy run and checkpoint update statements, closing the claim-vs-write race that repository preflight checks alone cannot prevent.
-- Agent deletion now uses a conditional SQL delete that refuses to cascade an agent's run/checkpoint history while any run holds an unexpired execution-owner lease. The existing explicit deletion confirmation and completed-history deletion behavior remain intact.
-- Added Android Room instrumentation coverage proving unowned insertion fails after lease claim, owner-bound insertion succeeds, direct legacy run/checkpoint DAO updates return zero without changing durable state, and active-run deletion is rejected until the lease is released.
+- Agent deletion now uses a conditional SQL delete that refuses to cascade an agent's run/checkpoint history while any run holds an unexpired execution-owner lease or has queued/running work or unresolved checkpoints (including unknown external effects and recovery-pending local effects). Completed history remains explicitly deletable.
+- Added Android Room instrumentation coverage proving unowned insertion fails after lease claim, owner-bound insertion succeeds, direct legacy run/checkpoint DAO updates return zero without changing durable state, active-run deletion is rejected, and an interrupted run's unresolved external-effect checkpoint remains intact after terminal lease release.
 - This is one corrected path, not completion of the full production execution-path audit. Remaining call sites and provider-specific execution paths still require review.
 - Verification is pending on the exact PR head.
 
