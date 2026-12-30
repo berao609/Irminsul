@@ -117,6 +117,78 @@ class AgentExecutionOwnershipFailureAtomicityTest {
     }
 
     @Test
+    fun idempotentBeforeImageWritesStillRequireCurrentOwnership() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repository = RoomAgentRepository(database.agentDao(), AgentCipher(context))
+            val now = System.currentTimeMillis().coerceAtLeast(1L)
+            repository.createAgent(AgentProfile(
+                id = "agent-before-image-fence",
+                name = "Before-image fence",
+                role = "Verify idempotent owner checks",
+                instructions = "A repeated before-image write cannot bypass ownership.",
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            ))
+            val run = AgentRun(
+                id = "run-before-image-fence",
+                agentId = "agent-before-image-fence",
+                prompt = "Verify before-image ownership.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = now,
+                startedAtEpochMillis = now
+            )
+            repository.createRun(run)
+            val lease = repository.claimRunOwnership(
+                run.id,
+                "worker-token-before-image-fence-0001",
+                now + 1,
+                60_000
+            ) ?: error("Could not claim the run for the before-image regression.")
+            val beforeImage = """{"title":"original"}"""
+            val step = AgentExecutionStep(
+                id = "step-before-image-fence",
+                runId = run.id,
+                sequence = 0,
+                toolCallId = "call-before-image-fence",
+                idempotencyKey = "run-before-image-fence:0:call-before-image-fence",
+                toolName = "project.task.update_status",
+                argumentsJson = """{"taskId":"task-before-image-fence"}""",
+                status = AgentExecutionStepStatus.EXECUTING,
+                createdAtEpochMillis = now + 2,
+                updatedAtEpochMillis = now + 2,
+                mutationBeforeImageJson = beforeImage,
+                retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+            )
+            repository.createStepOwned(step, lease, now + 2)
+
+            assertThrows(Exception::class.java) {
+                runBlocking {
+                    repository.recordMutationBeforeImage(step.id, beforeImage, now + 3)
+                }
+            }
+            assertTrue(repository.releaseRunOwnership(lease, now + 4))
+            assertThrows(Exception::class.java) {
+                runBlocking {
+                    repository.recordMutationBeforeImageOwned(
+                        step.id,
+                        beforeImage,
+                        now + 5,
+                        lease,
+                        now + 5
+                    )
+                }
+            }
+            assertEquals(step, repository.getStep(step.id))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun agentDeletionCannotCascadeAnActivelyOwnedRun() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, IrminsulDatabase::class.java)
