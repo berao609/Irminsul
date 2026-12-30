@@ -337,7 +337,14 @@ class AssistantConversationServiceImpl(
                 "Core capability tools are disabled."
             )
         }
-        val mcpRegistrations = buildMcpRegistrations()
+        val mcpConfigurations = try {
+            mcpServerRepository?.list().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val mcpRegistrations = buildMcpRegistrations(mcpConfigurations)
         val moduleRegistrations = IrminsulCapabilityToolRegistry(
             memoryRepository = memoryRepository,
             knowledgeGraphRepository = knowledgeGraphRepository,
@@ -384,6 +391,9 @@ class AssistantConversationServiceImpl(
             dispatcher = dispatcher,
             authorizer = createAuthorizer(),
             clock = clock,
+            recoveryCapabilityVerifier = { step ->
+                isRecoveryCapabilityGranted(step.toolName, coreToolIds, mcpConfigurations)
+            },
             providerIdentityVerifier = { step ->
                 val configuration = settingsRepository.loadConfiguration()
                 val generation = configuration?.let {
