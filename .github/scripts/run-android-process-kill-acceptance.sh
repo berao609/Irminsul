@@ -47,7 +47,7 @@ if [[ "$installed_apk" != package:* ]]; then
   record_failure "Irminsul target package is not installed after Debug APK installation: '$installed_apk'."
 fi
 
-resolved_service="$(adb shell cmd package resolve-service --brief -n "$service_component" 2>&1 | tr -d '\r' || true)"
+resolved_service="$(adb shell cmd package query-services --brief --components -n "$service_component" 2>&1 | tr -d '\r' || true)"
 if [[ "$resolved_service" != *"ProcessKillAcceptanceHoldService"* ]]; then
   record_failure "PackageManager did not resolve the process-kill service: '$resolved_service'."
 fi
