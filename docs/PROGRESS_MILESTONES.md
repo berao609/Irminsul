@@ -1,3 +1,13 @@
+## Recovery receipt provider-identity revalidation — 2026-12-30
+
+- Found a fail-open reuse path: a previously persisted confirmed receipt was reusable when its provider-configuration fingerprint or credential-generation reference belonged to an older provider identity. The live provider verifier was also checked before lease acquisition but not again on the persisted-receipt reuse path before checkpoint confirmation.
+- Recovery now rejects persisted observations whose non-null provider fingerprint or credential generation conflicts with the original checkpoint. Receipt reuse requires exact equality for both fields; legacy observations missing either binding remain readable but cannot authorize confirmation and require fresh observation.
+- The live provider configuration and credential generation are revalidated immediately before accepting any receipt, including a previously persisted one.
+- Added regressions for stale provider/credential-bound receipts and provider identity changing between initial validation and reuse. The uncertain checkpoint remains OUTCOME_UNKNOWN and no adapter observation or terminal confirmation occurs.
+- Verification is pending on the new exact PR head. Physical local SAF/cloud DocumentsProvider qualification remains outstanding.
+
+---
+
 ## Exact-head Android regression fixes — 2026-12-28
 
 - On head `db35ec321e07d8d905b5cb560e037c3849e4167b`, Android lint passed, but unit-test compilation failed because `AssistantConversationServiceImplTest.createService` invoked suspend persistence operations from a non-suspending fixture callback. The helper and callback are now suspend-aware; test behavior and production contracts are unchanged.
