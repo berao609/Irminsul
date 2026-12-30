@@ -56,7 +56,7 @@ class AndroidVaultWriteRecoveryJournalTest {
         val key = "run-1:step-2:call-3"
         val first = AndroidVaultWriteRecoveryJournal(context)
         val prepared = VaultMutationReceipt(
-            key, "content://test.provider/tree/vault", "folder/note.md",
+            key, "content://test.provider/tree/vault", "PENDING",
             "a".repeat(64), "b".repeat(64), "PREPARED"
         )
         first.writeOperationReceipt(prepared)
