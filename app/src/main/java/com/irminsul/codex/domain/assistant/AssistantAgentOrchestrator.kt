@@ -390,7 +390,11 @@ class AssistantAgentOrchestrator(
                                 }
                                 checkpoint = advanceStep(checkpoint!!, AgentExecutionStepStatus.EXECUTING)
                                 withCurrentExecutionLease { lease ->
-                                    executionJournal!!.updateStepOwned(checkpoint!!, lease, clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis))
+                                    executionJournal!!.updateStepOwned(
+                                        checkpoint!!,
+                                        lease,
+                                        clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                    )
                                 }
                             }
                         }
@@ -435,11 +439,13 @@ class AssistantAgentOrchestrator(
                             if (executionAuthorization is AssistantExecutionAuthorization.Blocked) {
                                 checkpoint?.let {
                                     val cancelled = advanceStep(it, AgentExecutionStepStatus.CANCELLED)
-                                    withCurrentExecutionLease { lease -> executionJournal?.updateStepOwned(
+                                    withCurrentExecutionLease { lease ->
+                                        executionJournal?.updateStepOwned(
                                             cancelled,
                                             lease,
                                             clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                                        ) }
+                                        )
+                                    }
                                 }
                                 return AssistantAgentOutcome.Blocked(
                                     executionAuthorization.reason,
@@ -450,17 +456,21 @@ class AssistantAgentOrchestrator(
                             if (confirmation is AssistantToolConfirmation.Approved) {
                                 checkpoint?.let {
                                     val approved = advanceStep(it, AgentExecutionStepStatus.APPROVED)
-                                    withCurrentExecutionLease { lease -> executionJournal?.updateStepOwned(
-                                            approved,
-                                            lease,
-                                            clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                                        ) }
+                                    withCurrentExecutionLease { lease ->
+                                            executionJournal?.updateStepOwned(
+                                                approved,
+                                                lease,
+                                                clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                            )
+                                        }
                                     val executing = advanceStep(approved, AgentExecutionStepStatus.EXECUTING)
-                                    withCurrentExecutionLease { lease -> executionJournal?.updateStepOwned(
-                                            executing,
-                                            lease,
-                                            clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                                        ) }
+                                    withCurrentExecutionLease { lease ->
+                                            executionJournal?.updateStepOwned(
+                                                executing,
+                                                lease,
+                                                clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                            )
+                                        }
                                     checkpoint = executing
                                 }
                             }
@@ -476,11 +486,13 @@ class AssistantAgentOrchestrator(
                             if (confirmation is AssistantToolConfirmation.Denied) {
                                 checkpoint?.let {
                                     val rejected = advanceStep(it, AgentExecutionStepStatus.REJECTED)
-                                    withCurrentExecutionLease { lease -> executionJournal?.updateStepOwned(
-                                            rejected,
-                                            lease,
-                                            clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
-                                        ) }
+                                    withCurrentExecutionLease { lease ->
+                                            executionJournal?.updateStepOwned(
+                                                rejected,
+                                                lease,
+                                                clock.millis().coerceAtLeast(lease.heartbeatAtEpochMillis)
+                                            )
+                                        }
                                 }
                                 checkpoint = null
                             }
