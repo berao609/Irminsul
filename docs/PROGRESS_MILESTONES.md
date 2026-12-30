@@ -4127,3 +4127,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added Android provider regressions for successful and false-positive delete acknowledgements, successful and false-positive move acknowledgements, plus content mutation during rename rollback. The test provider models the Storage Access Framework delete-call contract.
 - These readbacks do not make provider operations atomic or resolve ambiguous timeouts. Unavailable providers, incomplete listings, and lost responses remain unresolved; durable rename/delete receipts and physical local/cloud provider qualification remain open.
 - Verification: source, fixtures, and regression diffs reviewed. Android instrumentation and exact-head CI have not yet completed.
+
+## Recovery dispatch capability revalidation — 2026-12-31
+
+- Recovery now rechecks the current capability and handler compatibility after the final authorization call, immediately before dispatch.
+- The final authorization call can suspend while grants or provider state change. A capability revoked during that interval previously passed the earlier check and could reach the effect driver.
+- Added a regression that revokes the capability inside the fourth authorization check and verifies the checkpoint fails closed without invoking the handler.
+- Verification: source and regression reviewed. Exact-head unit, Android, and CodeQL checks are pending; no pass is claimed for this change.
