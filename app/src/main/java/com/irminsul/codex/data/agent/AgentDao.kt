@@ -105,8 +105,31 @@ interface AgentDao {
     @Query("SELECT * FROM agent_effect_reconciliation_receipts WHERE runId = :runId ORDER BY observedAtEpochMillis ASC, rowid ASC LIMIT :limit")
     suspend fun listEffectReconciliationReceipts(runId: String, limit: Int): List<AgentEffectReconciliationReceiptRecord>
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insertExecutionStep(step: AgentExecutionStepRecord)
+    @Query("""
+        INSERT INTO agent_execution_steps
+            (id, runId, sequence, toolCallId, idempotencyKey, status,
+             createdAtEpochMillis, updatedAtEpochMillis, encryptedPayload, resourceIdentitySha256, providerConfigurationFingerprintSha256, credentialGenerationReference)
+        SELECT :id, :runId, :sequence, :toolCallId, :idempotencyKey, :status,
+               :createdAtEpochMillis, :updatedAtEpochMillis, :encryptedPayload, :resourceIdentitySha256, :providerConfigurationFingerprintSha256, :credentialGenerationReference
+        WHERE EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING')
+          AND NOT EXISTS (
+              SELECT 1 FROM agent_run_ownership WHERE runId = :runId
+          )
+    """)
+    suspend fun insertExecutionStepIfUnowned(
+        id: String,
+        runId: String,
+        sequence: Int,
+        toolCallId: String,
+        idempotencyKey: String,
+        status: String,
+        createdAtEpochMillis: Long,
+        updatedAtEpochMillis: Long,
+        encryptedPayload: String,
+        resourceIdentitySha256: String?,
+        providerConfigurationFingerprintSha256: String?,
+        credentialGenerationReference: String?
+    ): Long
 
     @Query("""
         INSERT INTO agent_execution_steps
