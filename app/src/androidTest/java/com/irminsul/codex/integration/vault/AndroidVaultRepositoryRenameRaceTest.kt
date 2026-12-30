@@ -239,6 +239,38 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertTrue(provider.contentBytes.contentEquals(external))
     }
 
+    @Test
+    fun providerDeleteAcknowledgementWithoutRemovalIsNotReportedAsSuccess() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            acknowledgeDeleteWithoutRemoving = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        val error = assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.deleteMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT))
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains("acknowledged deletion, but the note is still present"))
+        assertEquals(1, provider.deleteCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+    }
+
     private class RenameDuplicateAppearingProvider(
         private val treeUri: Uri
     ) : ContentProvider() {
@@ -248,6 +280,9 @@ class AndroidVaultRepositoryRenameRaceTest {
             private set
         var moveCount = 0
             private set
+        var deleteCount = 0
+            private set
+        var acknowledgeDeleteWithoutRemoving: Boolean = false
         var readCount = 0
             private set
         var contentBytes: ByteArray = ORIGINAL_CONTENT
@@ -349,7 +384,14 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         override fun getType(uri: Uri) = "text/markdown"
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            deleteCount++
+            if (!acknowledgeDeleteWithoutRemoving) {
+                val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+                if (id != null) children.remove(id)
+            }
+            return 1
+        }
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String?>?): Int = 0
     }
 
