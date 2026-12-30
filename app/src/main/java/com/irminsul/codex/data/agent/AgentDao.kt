@@ -21,8 +21,20 @@ interface AgentDao {
     @Query("SELECT * FROM agent_profiles ORDER BY updatedAtEpochMillis DESC, id ASC LIMIT :limit")
     suspend fun listAgents(limit: Int): List<AgentProfileRecord>
 
-    @Query("DELETE FROM agent_profiles WHERE id = :id")
-    suspend fun deleteAgent(id: String): Int
+    @Query("""
+        DELETE FROM agent_profiles
+        WHERE id = :id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM agent_runs
+              INNER JOIN agent_run_ownership
+                  ON agent_run_ownership.runId = agent_runs.id
+              WHERE agent_runs.agentId = :id
+                AND agent_run_ownership.ownerTokenHash IS NOT NULL
+                AND agent_run_ownership.leaseExpiresAtEpochMillis > :nowEpochMillis
+          )
+    """)
+    suspend fun deleteAgentIfNoActiveRunOwner(id: String, nowEpochMillis: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRun(run: AgentRunRecord)
