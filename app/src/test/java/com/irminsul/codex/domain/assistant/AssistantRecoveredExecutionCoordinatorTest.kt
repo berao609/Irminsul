@@ -543,7 +543,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             adapterVersion = "test-adapter-v1",
             resourceIdentitySha256 = step.resourceIdentitySha256,
             providerConfigurationFingerprintSha256 = "d".repeat(64),
-            credentialGenerationReference = "22222222-2222-4222-8222-222222222222"
+            credentialGenerationReference = step.credentialGenerationReference
         )
         val journal = FakeJournal().apply {
             run = failedRun()
@@ -562,6 +562,53 @@ class AssistantRecoveredExecutionCoordinatorTest {
         ) { true }
 
         val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
+        assertEquals(0, observations)
+        assertEquals(staleReceipt, journal.getReconciliationReceipt(step.idempotencyKey))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun persistedReceiptFromDifferentCredentialGenerationIsRejected() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val staleReceipt = AgentEffectReconciliationReceipt(
+            runId = step.runId,
+            stepId = step.id,
+            callId = step.toolCallId,
+            idempotencyKey = step.idempotencyKey,
+            adapterId = "test.external.adapter",
+            outcome = AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            observedAtEpochMillis = 400,
+            receiptPayloadJson = """{"provider_receipt":"old-credential-generation"}""",
+            requestFingerprintSha256 = sha256(step.argumentsJson),
+            adapterVersion = "test-adapter-v1",
+            resourceIdentitySha256 = step.resourceIdentitySha256,
+            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256,
+            credentialGenerationReference = "22222222-2222-4222-8222-222222222222"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun()
+            steps[step.id] = step
+            seedReceipt(staleReceipt)
+        }
+        var observations = 0
+        val result = AssistantRecoveredExecutionCoordinator(
+            journal,
+            externalReconciliationDispatcher {
+                observations++
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess("{}", 500)
+            },
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        ) { true }.reconcileUnknownEffect(step.id)
 
         assertEquals(AssistantRecoveryResumeStatus.BLOCKED, result.status)
         assertEquals(0, observations)
