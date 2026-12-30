@@ -369,6 +369,39 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun deleteDoesNotTrustMissingDocumentUriWhenParentStillListsTheNote() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            acknowledgeDeleteWithoutRemoving = true
+            hideDocumentMetadataAfterDeleteAcknowledgement = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(
+            TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true
+        )
+
+        val error = assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.deleteMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT))
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains("parent folder"))
+        assertEquals(1, provider.deleteCount)
+        assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
+    }
+
+    @Test
     fun providerDeleteAcknowledgementWithoutRemovalIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
@@ -414,6 +447,8 @@ class AndroidVaultRepositoryRenameRaceTest {
         var deleteCount = 0
             private set
         var acknowledgeDeleteWithoutRemoving: Boolean = false
+        var hideDocumentMetadataAfterDeleteAcknowledgement: Boolean = false
+            private set
         var readCount = 0
             private set
         var contentBytes: ByteArray = ORIGINAL_CONTENT
@@ -452,6 +487,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                 else -> {
+                    if (hideDocumentMetadataAfterDeleteAcknowledgement && id == TARGET_ID) return cursor
                     id?.let(children::get)?.let { cursor.addRow(row(id, it)) }
                     id?.let(directories::get)?.let {
                         cursor.addRow(row(id, it, DocumentsContract.Document.MIME_TYPE_DIR,
@@ -470,6 +506,8 @@ class AndroidVaultRepositoryRenameRaceTest {
                 if (!acknowledgeDeleteWithoutRemoving) {
                     val id = DocumentsContract.getDocumentId(source)
                     children.remove(id)
+                } else if (hideDocumentMetadataAfterDeleteAcknowledgement) {
+                    hideDocumentMetadataAfterDeleteAcknowledgement = true
                 }
                 return Bundle().apply { putBoolean(EXTRA_RESULT, true) }
             }
