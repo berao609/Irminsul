@@ -32,6 +32,8 @@ interface AgentExecutionJournal {
         val current = getStep(stepId) ?: error("Agent execution step '$stepId' no longer exists.")
         current.mutationBeforeImageJson?.let { existing ->
             check(existing == beforeImageJson) { "A different mutation before-image is already recorded." }
+            // Idempotency must not bypass the current owner's fencing check.
+            updateStepOwned(current, lease, nowEpochMillis)
             return
         }
         check(current.status == AgentExecutionStepStatus.EXECUTING)
@@ -59,6 +61,9 @@ interface AgentExecutionJournal {
         val current = getStep(stepId) ?: error("Agent execution step '$stepId' no longer exists.")
         current.mutationBeforeImageJson?.let { existing ->
             check(existing == beforeImageJson) { "A different mutation before-image is already recorded." }
+            // Route the no-op through the repository so an active owner still fences
+            // this legacy/unowned entry point.
+            updateStep(current)
             return
         }
         check(current.status == AgentExecutionStepStatus.EXECUTING) {
