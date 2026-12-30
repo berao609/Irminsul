@@ -111,6 +111,69 @@ class AndroidVaultRepositoryConflictTest {
         Unit
     }
 
+    @Test
+    fun externalEditImmediatelyBeforeDeleteBlocksDeletionAndPreservesBytes() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "same-size-old".toByteArray(StandardCharsets.UTF_8)
+        val external = "same-size-new".toByteArray(StandardCharsets.UTF_8)
+        assertEquals(original.size, external.size)
+        val backingFile = File.createTempFile("vault-delete-conflict-", ".md", context.cacheDir).apply {
+            writeBytes(original)
+        }
+        val provider = RevisionChangingProvider(backingFile, external)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root").commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, _ -> true }
+        )
+        val file = VaultFile(DOCUMENT_ID, "note.md", "note.md", original.size.toLong(), 1L, true)
+
+        assertThrows(VaultConflictException::class.java) {
+            runBlocking { repository.deleteMarkdown(file, VaultContentRevision.from(original)) }
+        }
+        assertArrayEquals(external, backingFile.readBytes())
+        assertEquals(2, provider.readCount)
+        assertEquals(0, provider.deleteCount)
+        backingFile.delete()
+        Unit
+    }
+
+    @Test
+    fun revokedWritePermissionAtDeleteBoundaryPreventsProviderMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "stable-source".toByteArray(StandardCharsets.UTF_8)
+        val backingFile = File.createTempFile("vault-delete-permission-", ".md", context.cacheDir).apply {
+            writeBytes(original)
+        }
+        var writePermission = true
+        val provider = RevisionChangingProvider(backingFile, original) {
+            writePermission = false
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", "content://$AUTHORITY/tree/root").commit()
+        val repository = AndroidVaultRepository(
+            context = context,
+            resolver = resolver,
+            permissionChecker = { _, write -> !write || writePermission }
+        )
+        val file = VaultFile(DOCUMENT_ID, "note.md", "note.md", original.size.toLong(), 1L, true)
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking { repository.deleteMarkdown(file, VaultContentRevision.from(original)) }
+        }
+        assertArrayEquals(original, backingFile.readBytes())
+        assertEquals(2, provider.readCount)
+        assertEquals(0, provider.deleteCount)
+        backingFile.delete()
+        Unit
+    }
+
     private class RevisionChangingProvider(
         private val file: File,
         private val externalBytes: ByteArray,
@@ -119,6 +182,8 @@ class AndroidVaultRepositoryConflictTest {
         var readCount: Int = 0
             private set
         var writeOpenCount: Int = 0
+            private set
+        var deleteCount: Int = 0
             private set
 
         override fun onCreate() = true
@@ -171,7 +236,13 @@ class AndroidVaultRepositoryConflictTest {
 
         override fun getType(uri: Uri): String = "text/markdown"
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            deleteCount++
+            return if (file.exists()) {
+                file.delete()
+                1
+            } else 0
+        }
         override fun update(uri: Uri, values: ContentValues?, selection: String?,
             selectionArgs: Array<out String>?): Int = 0
     }
