@@ -253,7 +253,10 @@ class AssistantRecoveredExecutionCoordinator(
             policy = policy,
             confirmation = confirmation,
             executionIdentity = executionIdentity(executing, lease),
-            requireFreshConfirmation = true
+            requireFreshConfirmation = true,
+            preDispatchGuard = {
+                recoveryCapabilityVerifier(step) && dispatcher.isRecoveryHandlerCompatible(step)
+            }
         )
         val latest = journal.getStep(executing.id) ?: executing
         val terminal = when (dispatch.status) {
