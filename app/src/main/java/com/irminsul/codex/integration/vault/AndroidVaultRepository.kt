@@ -1077,6 +1077,19 @@ class AndroidVaultRepository(
             throw VaultStorageException("The provider changed the file type during rename.")
         }
         val newId = DocumentsContract.getDocumentId(renamedUri)
+        if (renamed.name != safeName) {
+            throw VaultStorageException(
+                "The provider did not preserve the requested filename during rename. The returned document was not treated as a successful rename."
+            )
+        }
+        // A provider may mutate content while completing a rename. Verify the exact
+        // preflight revision at the returned identity before reporting success.
+        val renamedRevision = VaultContentRevision.from(readDocumentBytes(renamedUri))
+        if (renamedRevision != expectedRevision) {
+            throw VaultStorageException(
+                "The note was renamed, but its content changed during the provider operation. The returned document was preserved; reopen it before further changes."
+            )
+        }
         try {
             VaultNameCollisionPolicy.requireUnique(
                 renamed.name,
