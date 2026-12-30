@@ -7,6 +7,7 @@ import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.test.mock.MockContentResolver
@@ -131,6 +132,48 @@ class AndroidVaultRepositoryWriteFailureTest {
     }
 
 
+    @Test fun moveCannotBypassAnAmbiguousInterruptedWriteJournal() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = "The exact original bytes.".toByteArray()
+        val replacement = "The intended replacement bytes.".toByteArray()
+        val ambiguous = "An external partial edit.".toByteArray()
+        val file = File.createTempFile("vault-move-recovery-", ".md", context.cacheDir).apply {
+            writeBytes(ambiguous)
+        }
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.clear(tree.toString(), DOCUMENT_ID)
+        journal.write(
+            tree.toString(),
+            DOCUMENT_ID,
+            VaultWriteRecoveryRecord(
+                expectedRevision = VaultContentRevision.from(original),
+                replacementRevision = VaultContentRevision.from(replacement),
+                originalBytes = original,
+                replacementBytes = replacement
+            )
+        )
+        val provider = MoveRecoveryGuardProvider(file)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE).edit()
+            .putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val note = vaultFile(ambiguous.size)
+
+        assertThrows(VaultStorageException::class.java) {
+            runBlocking {
+                repository.moveMarkdown(note, VaultContentRevision.from(ambiguous), "target")
+            }
+        }
+
+        assertEquals("The provider move must not run while the write journal is unresolved.", 0, provider.moveCount)
+        assertArrayEquals(ambiguous, file.readBytes())
+        assertTrue(journal.read(tree.toString(), DOCUMENT_ID) != null)
+        file.delete()
+        Unit
+    }
+
     @Test fun verifiedUpdateReceiptCanBeReconciledWithoutRepeatingTheWrite() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val original = "Original provider content.".toByteArray()
@@ -155,6 +198,75 @@ class AndroidVaultRepositoryWriteFailureTest {
         assertArrayEquals(replacement, file.readBytes())
         file.delete()
         Unit
+    }
+
+    private class MoveRecoveryGuardProvider(
+        private val file: File
+    ) : ContentProvider() {
+        var moveCount = 0
+            private set
+
+        override fun onCreate() = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?
+        ): Cursor {
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_FLAGS
+            )
+            if (uri.lastPathSegment == "children") {
+                val parentId = uri.pathSegments.getOrNull(uri.pathSegments.lastIndex - 1)
+                return MatrixCursor(columns).apply {
+                    if (parentId == "root") {
+                        addRow(row(DOCUMENT_ID, "note.md", "text/markdown",
+                            DocumentsContract.Document.FLAG_SUPPORTS_WRITE or
+                                DocumentsContract.Document.FLAG_SUPPORTS_MOVE))
+                        addRow(row("target", "target", DocumentsContract.Document.MIME_TYPE_DIR,
+                            DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                    }
+                }
+            }
+            val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            return MatrixCursor(columns).apply {
+                when (id) {
+                    "root" -> addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
+                        DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                    "target" -> addRow(row("target", "target", DocumentsContract.Document.MIME_TYPE_DIR,
+                        DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
+                    DOCUMENT_ID -> addRow(row(DOCUMENT_ID, "note.md", "text/markdown",
+                        DocumentsContract.Document.FLAG_SUPPORTS_WRITE or
+                            DocumentsContract.Document.FLAG_SUPPORTS_MOVE))
+                }
+            }
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if (mode != "r") throw FileNotFoundException("The move recovery fixture is read-only.")
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            if (method == "android:moveDocument") moveCount++
+            return null
+        }
+
+        private fun row(id: String, name: String, mime: String, flags: Int) = arrayOf<Any?>(
+            id, name, mime, file.length(), file.lastModified(), flags
+        )
+
+        override fun getType(uri: Uri) = "text/markdown"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
 
     private class PartialWriteProvider(
