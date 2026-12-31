@@ -179,7 +179,7 @@ class AndroidVaultRepository(
             .remove(KEY_TREE_CAN_CREATE)
             .commit()
         if (!committed) {
-            throw VaultStorageException("The selected vault could not be disconnected. Its cached data was preserved.")
+            throw VaultStorageException("Vault disconnection could not be persisted. Cache cleanup was skipped.")
         }
         if (oldTree != null) {
             indexCache.clear(oldTree)
