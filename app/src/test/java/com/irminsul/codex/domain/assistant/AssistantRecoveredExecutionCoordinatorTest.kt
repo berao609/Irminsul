@@ -246,7 +246,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         journal.steps[step.id] = step
         journal.run = failedRun()
         var authorizationChecks = 0
-        var cancelAtFinalAuthorization = true
+        val cancelAtFinalAuthorization = true
         var executions = 0
         val coordinator = AssistantRecoveredExecutionCoordinator(
             journal,
