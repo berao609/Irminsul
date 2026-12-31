@@ -315,14 +315,14 @@ class AssistantRecoveredExecutionCoordinatorTest {
             }
         }
         val coordinator = AssistantRecoveredExecutionCoordinator(
-            journal, dispatcher(handler), allowedAuthorizer(), clock
+            journal, dispatcher(handler), AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, clock
         ) { true }
 
         val result = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
             AssistantToolConfirmation.Approved(call.callId, call.arguments)
         }
 
-        assertEquals(AssistantRecoveryResumeStatus.SUCCEEDED, result.status)
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, result.status)
         assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
         assertEquals("""{"before":"original"}""", journal.steps.getValue(step.id).mutationBeforeImageJson)
     }
