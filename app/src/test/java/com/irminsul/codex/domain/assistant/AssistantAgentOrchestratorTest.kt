@@ -983,11 +983,12 @@ class AssistantAgentOrchestratorTest {
             )
         )
 
-        assertTrue(result is AssistantAgentOutcome.Completed)
-        assertEquals(3, authorizationChecks)
+        assertTrue(result is AssistantAgentOutcome.Blocked)
+        assertEquals(4, authorizationChecks)
         assertEquals(2, stateValidations)
         assertEquals(0, executions)
-        val toolResult = transport.requests[1].messages.last() as AssistantConversationMessage.ToolResult
+        assertEquals(1, transport.requests.size)
+        val toolResult = result.conversation.last() as AssistantConversationMessage.ToolResult
         assertEquals(AssistantToolDispatchStatus.PERMISSION_DENIED, toolResult.outcome.status)
     }
 
