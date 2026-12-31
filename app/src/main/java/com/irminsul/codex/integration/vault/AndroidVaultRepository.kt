@@ -2,6 +2,7 @@ package com.irminsul.codex.integration.vault
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -52,9 +53,10 @@ class AndroidVaultRepository(
         resolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && (!write || it.isWritePermission)
         }
-    }
+    },
+    private val preferences: SharedPreferences =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 ) : VaultRepository {
-    private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val indexCache = AndroidVaultIndexCache(context)
     private val offlineContentCache = AndroidVaultOfflineContentCache(context)
     private val writeRecoveryJournal = AndroidVaultWriteRecoveryJournal(context)
@@ -171,11 +173,14 @@ class AndroidVaultRepository(
 
     override suspend fun clearVault() = withContext(ioDispatcher) {
         val oldTree = preferences.getString(KEY_TREE_URI, null)
-        preferences.edit()
+        val committed = preferences.edit()
             .remove(KEY_TREE_URI)
             .remove(KEY_TREE_DISPLAY_NAME)
             .remove(KEY_TREE_CAN_CREATE)
             .commit()
+        if (!committed) {
+            throw VaultStorageException("The selected vault could not be disconnected. Its cached data was preserved.")
+        }
         if (oldTree != null) {
             indexCache.clear(oldTree)
             offlineContentCache.clearTree(oldTree)
