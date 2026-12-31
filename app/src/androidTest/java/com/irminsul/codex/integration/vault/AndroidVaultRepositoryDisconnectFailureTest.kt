@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.vault.VaultContentRevision
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultNote
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -22,11 +25,18 @@ class AndroidVaultRepositoryDisconnectFailureTest {
             context = context,
             preferences = CommitFailingPreferences(backing)
         )
+        val file = VaultFile("offline-note", "note.md", "note.md", 6, 1, true)
+        val offlineContent = "cached"
+        repository.cacheOfflineMarkdown(
+            selectedTree,
+            VaultNote(file, offlineContent, VaultContentRevision.from(offlineContent.toByteArray()))
+        )
 
         assertThrows(VaultStorageException::class.java) {
             runBlocking { repository.clearVault() }
         }
         assertEquals(selectedTree, backing.getString(SELECTED_TREE, null))
+        assertEquals(true, repository.hasOfflineMarkdown(selectedTree, file))
     }
 
     private class CommitFailingPreferences(
