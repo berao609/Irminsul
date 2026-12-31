@@ -359,7 +359,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         val result = coordinator.reconcileUnknownEffect(step.id)
 
         assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, result.status)
-        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+        assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, journal.steps.getValue(step.id).status)
         assertEquals(
             AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
             journal.getReconciliationReceipt(step.idempotencyKey)?.outcome
@@ -440,7 +440,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
         assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
         assertEquals(6, capabilityChecks)
-        assertEquals(2, stateValidations)
+        assertEquals(3, stateValidations)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
     }
