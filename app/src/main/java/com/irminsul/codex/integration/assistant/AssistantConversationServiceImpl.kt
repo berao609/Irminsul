@@ -617,7 +617,7 @@ class AssistantConversationServiceImpl(
                             CHAT_RUN_LEASE_DURATION_MILLIS
                         )
                         if (lease != null) {
-                            var leaseToRelease = lease
+                            var leaseToRelease: AgentRunLease = lease
                             try {
                                 leaseToRelease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                                 finishChatRun(
@@ -654,7 +654,7 @@ class AssistantConversationServiceImpl(
                     now, CHAT_RUN_LEASE_DURATION_MILLIS
                 )
                 if (lease != null) {
-                    var leaseToRelease = lease
+                    var leaseToRelease: AgentRunLease = lease
                     try {
                         leaseToRelease = journal!!.recoverInterruptedStepsOwned(run.id, lease, now)
                         finishChatRun(
@@ -737,7 +737,7 @@ class AssistantConversationServiceImpl(
                         now,
                         CHAT_RUN_LEASE_DURATION_MILLIS
                     ) ?: return@forEach
-                    var leaseToRelease = lease
+                    var leaseToRelease: AgentRunLease = lease
                     try {
                         leaseToRelease = journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
                         val finalizationNow = clock.millis().coerceAtLeast(now)
