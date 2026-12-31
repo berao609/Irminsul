@@ -4149,3 +4149,10 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Declare the lease being renewed and released as AgentRunLease inside each successful acquisition branch. Apply the same explicit type to startup recovery, which uses the same ownership lifecycle.
 - Commit: 7a93695dddd220df2467aff0ff3e70340df4e21f.
 - Verification: diff review confirms three type-only declarations; no ownership, renewal, or release behavior changed. Exact-head Android and CodeQL verification on this commit is pending. No compile pass is claimed.
+
+### Recovery interruption during final authorization — 2026-12-31
+
+- Added a regression that cancels recovery during the final authorization call after fresh approval but before effect dispatch.
+- The test requires cancellation to propagate, prevents the effect handler from running, preserves the checkpoint in AWAITING_APPROVAL, and proves a later authorized attempt can resume it.
+- Commit: fec09c837753b0cbbcdea43565c77d5fedada05f.
+- Verification: regression source reviewed. Exact-head Android unit/instrumentation and CodeQL checks are pending; no pass is claimed.
