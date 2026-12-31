@@ -68,7 +68,7 @@ class AssistantRecoveredExecutionCoordinator(
         }
         val ownership = journal as? AgentRunOwnershipRepository
             ?: return blocked("Durable run ownership is unavailable; recovery was not attempted.")
-        var lease = ownership.claimRunOwnership(
+        var lease: AgentRunLease? = ownership.claimRunOwnership(
             run.id,
             UUID.randomUUID().toString().replace("-", ""),
             clock.millis().coerceAtLeast(0),
@@ -442,7 +442,7 @@ class AssistantRecoveredExecutionCoordinator(
                 AssistantRecoveryResumeStatus.UNSUPPORTED,
                 "No current adapter exposes an independent reconciliation contract. The external effect remains unknown."
             )
-        var lease = ownership.claimRunOwnership(
+        var lease: AgentRunLease? = ownership.claimRunOwnership(
             run.id, UUID.randomUUID().toString().replace("-", ""),
             clock.millis().coerceAtLeast(0), RECOVERY_LEASE_DURATION_MILLIS
         ) ?: return blocked("Another worker owns this reconciliation attempt.")
