@@ -480,7 +480,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
 
         assertEquals(AssistantRecoveryResumeStatus.FAILED, result.status)
         assertEquals(AssistantToolDispatchStatus.PERMISSION_DENIED, result.dispatchResult?.status)
-        assertEquals(2, stateValidations)
+        assertEquals(3, stateValidations)
         assertEquals(5, authorizationChecks)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.FAILED, journal.steps.getValue(step.id).status)
