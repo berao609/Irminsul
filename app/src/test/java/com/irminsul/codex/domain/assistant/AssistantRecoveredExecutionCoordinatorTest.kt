@@ -240,7 +240,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
-    fun cancellationDuringFinalAuthorizationLeavesCheckpointSafeAndResumable() = runTest {
+    fun cancellationDuringFinalAuthorizationLeavesCheckpointForFencedRecovery() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep()
         journal.steps[step.id] = step
@@ -275,18 +275,13 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertTrue("Cancellation must propagate to the caller.", interrupted != null)
         assertEquals(0, executions)
         assertEquals(
-            AgentExecutionStepStatus.AWAITING_APPROVAL,
+            AgentExecutionStepStatus.EXECUTING,
             journal.steps.getValue(step.id).status
         )
-
-        cancelAtFinalAuthorization = false
-        val resumed = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
-            AssistantToolConfirmation.Approved(call.callId, call.arguments)
-        }
-
-        assertEquals(AssistantRecoveryResumeStatus.RESUMED, resumed.status)
-        assertEquals(1, executions)
-        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
+        assertTrue(
+            "Cancellation must release the recovery lease for startup takeover.",
+            !journal.hasActiveLease()
+        )
     }
 
     @Test
@@ -1470,6 +1465,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
         private var lease: AgentRunLease? = null
         private var generation = 0L
         private val receipts = linkedMapOf<String, MutableList<AgentEffectReconciliationReceipt>>()
+        fun hasActiveLease(): Boolean = lease != null
         override suspend fun createStep(step: AgentExecutionStep) {
             check(steps.putIfAbsent(step.id, step) == null)
         }
