@@ -4153,6 +4153,6 @@ The following safeguards were accepted before expanding the multi-model speciali
 ### Recovery interruption during final authorization — 2026-12-31
 
 - Added a regression that cancels recovery during the final authorization call after fresh approval but before effect dispatch.
-- The test requires cancellation to propagate, prevents the effect handler from running, preserves the checkpoint in AWAITING_APPROVAL, and proves a later authorized attempt can resume it.
-- Commit: fec09c837753b0cbbcdea43565c77d5fedada05f.
+- The test requires cancellation to propagate, prevents the effect handler from running, leaves the checkpoint EXECUTING for owner-fenced startup recovery, and verifies that cancellation releases the recovery lease.
+- Commits: fec09c837753b0cbbcdea43565c77d5fedada05f, 51e30ce1514b2b92997d4a3969c3dd5e608e0b1f, 08f00a428463e18e5ee6eef9420da95eefc77400.
 - Verification: regression source reviewed. Exact-head Android unit/instrumentation and CodeQL checks are pending; no pass is claimed.
