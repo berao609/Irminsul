@@ -630,7 +630,9 @@ class AssistantConversationServiceImpl(
                                     onLeaseRenewed = { leaseToRelease = it }
                                 )
                             } finally {
-                                ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
+                                leaseToRelease.let { finalLease ->
+                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(now))
+                                }
                             }
                         } else {
                             ACTIVE_CHAT_RUN_IDS.remove(run.id)
@@ -662,7 +664,9 @@ class AssistantConversationServiceImpl(
                             onLeaseRenewed = { leaseToRelease = it }
                         )
                     } finally {
-                        ownership!!.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
+                        leaseToRelease.let { finalLease ->
+                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(now))
+                                }
                     }
                 } else {
                     // Do not terminalize a run owned by another process. It remains eligible
