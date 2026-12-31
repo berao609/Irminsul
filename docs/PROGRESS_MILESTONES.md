@@ -4141,3 +4141,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The agent orchestrator and recovery coordinator now serialize heartbeat renewal with owner-bound writes, retain the newest fencing lease, and join heartbeat shutdown before releasing. Before-image recording, reconciliation receipts, checkpoint transitions, and terminal updates all use the current lease. Chat finalization propagates its own lease renewals back to the caller, so fallback recovery never relies on a stale pre-renewal lease.
 - Added strict heartbeat-fenced regressions across the agent orchestrator, chat service, recovery resume, and external reconciliation. Provider/adapter waits spanning the 20-second interval verify subsequent checkpoint, before-image, receipt, and terminal writes use the refreshed lease; stale pre-renewal leases are rejected.
 - Verification: implementation and regression reviewed. Exact-head Android unit/instrumentation and CodeQL checks are pending; no pass is claimed.
+
+### Nullable lease release compilation correction — 2026-12-31
+
+- Exact-head Android and CodeQL builds on 7d0217888b62946cfd2aa8d9180960647712858a exposed two remaining nullable-lease argument mismatches in AssistantConversationServiceImpl.
+- The release variable inherited the nullable type of the acquired lease, even inside the non-null branch. The earlier closure rewrite did not establish a non-null type for the mutable local.
+- Declare the lease being renewed and released as AgentRunLease inside each successful acquisition branch. Apply the same explicit type to startup recovery, which uses the same ownership lifecycle.
+- Commit: 7a93695dddd220df2467aff0ff3e70340df4e21f.
+- Verification: diff review confirms three type-only declarations; no ownership, renewal, or release behavior changed. Exact-head Android and CodeQL verification on this commit is pending. No compile pass is claimed.
