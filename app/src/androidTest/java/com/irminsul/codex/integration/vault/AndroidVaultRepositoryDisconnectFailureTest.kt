@@ -19,6 +19,7 @@ class AndroidVaultRepositoryDisconnectFailureTest {
     fun failedVaultSelectionCommitDoesNotReportDisconnectOrClearCanonicalSelection() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backing = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val previousTree = backing.getString(SELECTED_TREE, null)
         val selectedTree = "content://com.irminsul.test.disconnect/tree/root"
         backing.edit().putString(SELECTED_TREE, selectedTree).commit()
         val repository = AndroidVaultRepository(
@@ -27,16 +28,23 @@ class AndroidVaultRepositoryDisconnectFailureTest {
         )
         val file = VaultFile("offline-note", "note.md", "note.md", 6, 1, true)
         val offlineContent = "cached"
-        repository.cacheOfflineMarkdown(
-            selectedTree,
-            VaultNote(file, offlineContent, VaultContentRevision.from(offlineContent.toByteArray()))
-        )
+        try {
+            repository.cacheOfflineMarkdown(
+                selectedTree,
+                VaultNote(file, offlineContent, VaultContentRevision.from(offlineContent.toByteArray()))
+            )
 
-        assertThrows(VaultStorageException::class.java) {
-            runBlocking { repository.clearVault() }
+            assertThrows(VaultStorageException::class.java) {
+                runBlocking { repository.clearVault() }
+            }
+            assertEquals(selectedTree, backing.getString(SELECTED_TREE, null))
+            assertEquals(true, repository.hasOfflineMarkdown(selectedTree, file))
+        } finally {
+            repository.clearOfflineCopies(selectedTree)
+            backing.edit().apply {
+                if (previousTree == null) remove(SELECTED_TREE) else putString(SELECTED_TREE, previousTree)
+            }.commit()
         }
-        assertEquals(selectedTree, backing.getString(SELECTED_TREE, null))
-        assertEquals(true, repository.hasOfflineMarkdown(selectedTree, file))
     }
 
     private class CommitFailingPreferences(
