@@ -1318,7 +1318,7 @@ class AssistantConversationServiceImplTest {
         selectedDocumentIds: () -> Set<String> = { emptySet() },
         onPersistenceCreated: suspend (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
         clock: Clock = Clock.systemUTC(),
-        transport: (AssistantTransportRequest) -> AssistantTransportResult
+        transport: suspend (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
         val credentials = FakeCredentials()
