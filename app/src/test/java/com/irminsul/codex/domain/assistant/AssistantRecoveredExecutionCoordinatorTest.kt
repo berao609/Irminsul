@@ -16,6 +16,7 @@ import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.model.StructuredData
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -236,6 +237,56 @@ class AssistantRecoveredExecutionCoordinatorTest {
         assertEquals(4, capabilityChecks)
         assertEquals(0, executions)
         assertEquals(AgentExecutionStepStatus.CANCELLED, journal.steps.getValue(step.id).status)
+    }
+
+    @Test
+    fun cancellationDuringFinalAuthorizationLeavesCheckpointSafeAndResumable() = runTest {
+        val journal = FakeJournal()
+        val step = recoveryStep()
+        journal.steps[step.id] = step
+        journal.run = failedRun()
+        var authorizationChecks = 0
+        var cancelAtFinalAuthorization = true
+        var executions = 0
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            dispatcher(durableHandler {
+                executions++
+                AssistantToolExecutionOutcome.Success("recovered after retry")
+            }),
+            AssistantExecutionAuthorizer {
+                authorizationChecks++
+                if (cancelAtFinalAuthorization && authorizationChecks == 4) {
+                    throw CancellationException("Simulated interruption during final authorization.")
+                }
+                AssistantExecutionAuthorization.Allowed
+            }
+        )
+
+        val interrupted = try {
+            coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+                AssistantToolConfirmation.Approved(call.callId, call.arguments)
+            }
+            null
+        } catch (cancelled: CancellationException) {
+            cancelled
+        }
+
+        assertTrue("Cancellation must propagate to the caller.", interrupted != null)
+        assertEquals(0, executions)
+        assertEquals(
+            AgentExecutionStepStatus.AWAITING_APPROVAL,
+            journal.steps.getValue(step.id).status
+        )
+
+        cancelAtFinalAuthorization = false
+        val resumed = coordinator.resume(step.id, AssistantToolExecutionPolicy(true)) { call, _ ->
+            AssistantToolConfirmation.Approved(call.callId, call.arguments)
+        }
+
+        assertEquals(AssistantRecoveryResumeStatus.RESUMED, resumed.status)
+        assertEquals(1, executions)
+        assertEquals(AgentExecutionStepStatus.SUCCEEDED, journal.steps.getValue(step.id).status)
     }
 
     @Test
