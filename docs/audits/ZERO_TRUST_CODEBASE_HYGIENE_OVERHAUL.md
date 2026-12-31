@@ -31,6 +31,17 @@ Assume there is a better and simpler approach until the current approach has bee
 - Identify commented-out code, obsolete TODOs, duplicated explanations, and documentation that contradicts implementation.
 - Do not remove legally required notices, license headers, generated-file markers, or comments required by tooling.
 
+### 2.1.1 Labels, section markers, and legends instead of comment clutter
+
+- Prefer clear, consistent structural labels over repeated explanatory comments: meaningful file/class/function names, section headings, grouped declarations, explicit state or lifecycle names, and concise boundary markers where the language and repository conventions support them.
+- For complex flows, state machines, data pipelines, dependency relationships, and trust boundaries, prefer a maintained diagram or legend that explains the whole structure once instead of duplicating prose comments at every implementation point.
+- Keep legends close to the relevant code or in the authoritative architecture document, and make their scope and symbols unambiguous. A legend must map to real code and be updated when that code changes; stale diagrams are defects, not documentation.
+- Use labels to communicate *what a section or component owns*; use types, interfaces, names, and tests to communicate *what it does*; use concise comments only for *why a non-obvious constraint or decision exists*.
+- Do not replace useful comments with decorative banners, cryptic abbreviations, excessive headings, or a separate diagram for trivial code. Labels and legends must reduce navigation and reasoning cost, not add another maintenance layer.
+- Preserve comments that explain non-obvious invariants, security implications, concurrency requirements, provider limitations, compatibility constraints, or intentional deviations that cannot be made self-evident through code structure.
+- During the audit, classify comments and explanatory artifacts as: **retain** (essential rationale/constraint), **convert** (repeated structural explanation better represented by labels or one legend), **rewrite** (still necessary but stale or inaccurate), or **remove** (obvious, redundant, or obsolete).
+- Verify that any proposed comment-to-label/legend conversion preserves critical context and does not make the code harder to understand for maintainers using only the source tree.
+
 ### 2.2 Modularity and responsibility
 
 - Map oversized files, classes, functions, packages, and components with multiple unrelated responsibilities.
