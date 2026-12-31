@@ -4156,3 +4156,15 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The test requires cancellation to propagate, prevents the effect handler from running, leaves the checkpoint EXECUTING for owner-fenced startup recovery, and verifies that cancellation releases the recovery lease.
 - Commits: fec09c837753b0cbbcdea43565c77d5fedada05f, 51e30ce1514b2b92997d4a3969c3dd5e608e0b1f, 08f00a428463e18e5ee6eef9420da95eefc77400.
 - Verification: regression source reviewed. Exact-head Android unit/instrumentation and CodeQL checks are pending; no pass is claimed.
+
+## Exact-head CI verification — 2026-12-31
+
+- Canonical PR #132 head at verification: `3e1f515a98355e85e43bd7db618035a0e3963563`; base `main` at `8351a318d4be91f55baa63495d529f2d2cbd8dd5`. PR remains open and Draft.
+- PR-event Build Debug APK: PASS — [run 52905378169](https://github.com/berao609/Irminsul/actions/runs/52905378169).
+- PR-event Backend Service: PASS — [run 52905378229](https://github.com/berao609/Irminsul/actions/runs/52905378229).
+- PR-event Rust Backend: PASS — [run 52905378237](https://github.com/berao609/Irminsul/actions/runs/52905378237).
+- PR-event CodeQL Advanced: PASS — [run 52905378167](https://github.com/berao609/Irminsul/actions/runs/52905378167).
+- Push-event Build Debug APK: PASS — [run 52905370888](https://github.com/berao609/Irminsul/actions/runs/52905370888).
+- Push-event CodeQL Advanced: PASS — [run 52905370948](https://github.com/berao609/Irminsul/actions/runs/52905370948).
+- These results supersede pending verification notes for earlier heads only where they refer to the same code ancestry; the exact-head evidence above applies to `3e1f515a98355e85e43bd7db618035a0e3963563` only. Android CI/emulator coverage is not physical-device, live SAF-provider, or real MCP acceptance.
+- No local Gradle execution or physical-device test was performed in this run. The process-kill acceptance executed in the Android CI environment as defined by the workflow; do not generalize that result to physical hardware.
