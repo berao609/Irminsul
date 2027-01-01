@@ -330,8 +330,13 @@ class AndroidVaultRepository(
                     )
                 }
                 if (receipt.state == "FAILED") {
+                    val failure = if (receipt.resultDocumentId == null) {
+                        "The rename was rejected before provider dispatch."
+                    } else {
+                        "The provider rename was rolled back and the original filename and content revision were verified."
+                    }
                     return@withContext VaultMutationReconciliation.ConfirmedFailure(
-                        evidence(), observedAt, "The rename was rejected before provider dispatch."
+                        evidence(), observedAt, failure
                     )
                 }
                 if (receipt.state == "DISPATCHING" || receipt.state == "OUTCOME_UNKNOWN") {
