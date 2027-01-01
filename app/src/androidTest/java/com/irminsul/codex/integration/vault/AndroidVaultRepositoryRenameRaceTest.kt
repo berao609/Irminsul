@@ -126,6 +126,69 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun renameDispatchingReceiptSurvivesProcessRecreationWithoutProviderReplay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply { createDuplicateOnRename = false }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "rename-dispatching-${System.currentTimeMillis()}"
+        val expected = VaultContentRevision.from(ORIGINAL_CONTENT)
+        val receipt = VaultMutationReceipt(
+            key, tree.toString(), TARGET_ID, expected,
+            VaultContentRevision.from(REQUESTED_NAME.toByteArray(Charsets.UTF_8)),
+            "PREPARED", resourceIdentity(tree), "RENAME", "root", REQUESTED_NAME,
+            sourceName = ORIGINAL_NAME
+        )
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.writeOperationReceipt(receipt)
+        journal.writeOperationReceipt(receipt.copy(state = "DISPATCHING"))
+
+        val result = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+            .renameMarkdownIdempotently(file, expected, REQUESTED_NAME, key, resourceIdentity(tree))
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, result)
+        assertEquals(0, provider.renameCount)
+        assertEquals("DISPATCHING", journal.readOperationReceipt(key)?.state)
+    }
+
+    @Test
+    fun deleteDispatchingReceiptSurvivesProcessRecreationWithoutProviderReplay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "delete-dispatching-${System.currentTimeMillis()}"
+        val expected = VaultContentRevision.from(ORIGINAL_CONTENT)
+        val deleteIdentity = VaultContentRevision.from(
+            ("delete\\u0000" + TARGET_ID).toByteArray(Charsets.UTF_8)
+        )
+        val receipt = VaultMutationReceipt(
+            key, tree.toString(), TARGET_ID, expected, deleteIdentity,
+            "PREPARED", resourceIdentity(tree), "DELETE", "root"
+        )
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        journal.writeOperationReceipt(receipt)
+        journal.writeOperationReceipt(receipt.copy(state = "DISPATCHING"))
+
+        val result = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+            .deleteMarkdownIdempotently(file, expected, key, resourceIdentity(tree))
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, result)
+        assertEquals(0, provider.deleteCount)
+        assertEquals("DISPATCHING", journal.readOperationReceipt(key)?.state)
+    }
+
+    @Test
     fun renameResponseLossAfterProviderMutationRemainsUnknownAndIsNeverReplayed() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
