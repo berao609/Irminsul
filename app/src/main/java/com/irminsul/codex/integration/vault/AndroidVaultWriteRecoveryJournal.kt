@@ -141,6 +141,10 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
                 .put("resourceIdentitySha256", record.resourceIdentitySha256 ?: JSONObject.NULL)
+                .put("operationType", record.operationType)
+                .put("parentDocumentId", record.parentDocumentId ?: JSONObject.NULL)
+                .put("targetName", record.targetName ?: JSONObject.NULL)
+                .put("resultDocumentId", record.resultDocumentId ?: JSONObject.NULL)
                 .toString().toByteArray(StandardCharsets.UTF_8)
             require(payload.size + IV_BYTES + TAG_BYTES <= MAX_RECEIPT_BYTES) {
                 "The encrypted vault operation receipt exceeds its storage budget."
@@ -177,10 +181,20 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             cipher.updateAAD(operationAad(idempotencyKey))
             val json = JSONObject(String(cipher.doFinal(stored.copyOfRange(IV_BYTES, stored.size)), StandardCharsets.UTF_8))
             check(json.getInt("version") == VERSION)
-            return VaultMutationReceipt(idempotencyKey, json.getString("treeUri"), json.getString("documentId"),
+            val documentId = json.getString("documentId")
+            val operationType = json.optString(
+                "operationType",
+                if (idempotencyKey.startsWith("vault-create:") || documentId == "PENDING") "CREATE" else "UPDATE"
+            )
+            return VaultMutationReceipt(
+                idempotencyKey, json.getString("treeUri"), documentId,
                 json.getString("expectedRevision"), json.getString("replacementRevision"), json.getString("state"),
-                json.optString("resourceIdentitySha256").takeIf { it.isNotBlank() && it != "null" })
-                .also(::validateOperationReceipt)
+                json.optString("resourceIdentitySha256").takeIf { it.isNotBlank() && it != "null" },
+                operationType,
+                json.optString("parentDocumentId").takeIf { it.isNotBlank() && it != "null" },
+                json.optString("targetName").takeIf { it.isNotBlank() && it != "null" },
+                json.optString("resultDocumentId").takeIf { it.isNotBlank() && it != "null" }
+            ).also(::validateOperationReceipt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -197,8 +211,20 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         require(record.documentId.isNotBlank() && record.documentId.length <= MAX_PROVIDER_IDENTITY_CHARS)
         require(record.expectedRevision.matches(Regex("[0-9a-f]{64}")))
         require(record.replacementRevision.matches(Regex("[0-9a-f]{64}")))
-        require(record.state in setOf("PREPARED", "CREATING", "CREATED", "VERIFIED", "CONFLICT"))
+        require(record.state in setOf(
+            "PREPARED", "CREATING", "CREATED", "DISPATCHING", "ACKNOWLEDGED",
+            "VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN", "FAILED"
+        ))
+        require(record.operationType in setOf("UPDATE", "CREATE", "RENAME", "DELETE"))
         require(record.resourceIdentitySha256 == null || record.resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        require(record.parentDocumentId == null || (record.parentDocumentId.isNotBlank() &&
+            record.parentDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
+        require(record.targetName == null || (record.targetName.isNotBlank() &&
+            record.targetName.length <= 100))
+        require(record.resultDocumentId == null || (record.resultDocumentId.isNotBlank() &&
+            record.resultDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
+        if (record.operationType == "RENAME") require(record.parentDocumentId != null && record.targetName != null)
+        if (record.operationType == "DELETE") require(record.parentDocumentId != null)
     }
 
     private fun isAllowedReceiptTransition(
@@ -206,6 +232,23 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         next: VaultMutationReceipt
     ): Boolean {
         if (previous == next) return true
+        if (previous.operationType != next.operationType ||
+            previous.treeUri != next.treeUri ||
+            previous.expectedRevision != next.expectedRevision ||
+            previous.replacementRevision != next.replacementRevision ||
+            previous.resourceIdentitySha256 != next.resourceIdentitySha256 ||
+            previous.parentDocumentId != next.parentDocumentId ||
+            previous.targetName != next.targetName
+        ) return false
+        if (previous.operationType == "RENAME" || previous.operationType == "DELETE") {
+            if (previous.documentId != next.documentId) return false
+            return when (previous.state) {
+                "PREPARED" -> next.state in setOf("DISPATCHING", "FAILED")
+                "DISPATCHING" -> next.state in setOf("ACKNOWLEDGED", "VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
+                "ACKNOWLEDGED" -> next.state in setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
+                else -> false
+            }
+        }
         return when (previous.state) {
             "PREPARED" ->
                 (next.state == "CREATING" && previous.documentId == "PENDING") ||
@@ -217,7 +260,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 previous.documentId != "PENDING" &&
                     next.documentId == previous.documentId &&
                     next.state in setOf("VERIFIED", "CONFLICT")
-            "VERIFIED", "CONFLICT" -> false
+            "VERIFIED", "CONFLICT", "FAILED", "OUTCOME_UNKNOWN" -> false
             else -> false
         }
     }
@@ -329,5 +372,9 @@ internal data class VaultMutationReceipt(
     val expectedRevision: String,
     val replacementRevision: String,
     val state: String,
-    val resourceIdentitySha256: String? = null
+    val resourceIdentitySha256: String? = null,
+    val operationType: String = if (documentId == "PENDING") "CREATE" else "UPDATE",
+    val parentDocumentId: String? = null,
+    val targetName: String? = null,
+    val resultDocumentId: String? = null
 )
