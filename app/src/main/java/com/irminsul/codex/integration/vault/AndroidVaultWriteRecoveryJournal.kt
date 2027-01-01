@@ -230,7 +230,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
         when (record.operationType) {
             "RENAME" -> {
                 require(record.parentDocumentId != null && record.targetName != null && record.sourceName != null)
-                require(record.replacementRevision == sha256(record.targetName.toByteArray(StandardCharsets.UTF_8)))
+                require(record.replacementRevision == VaultContentRevision.from(record.targetName.toByteArray(StandardCharsets.UTF_8))) {\n                    "A rename receipt replacement revision must match the exact target filename."\n                }
                 if (record.state in setOf("ACKNOWLEDGED", "VERIFIED")) {
                     require(record.resultDocumentId != null)
                 }
