@@ -1405,7 +1405,7 @@ class AndroidVaultRepository(
 
                 val current = try { readDocumentBytes(sourceUri) } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) { return@withContext markDeleteUnknown(idempotencyKey) }
+                } catch (_: Exception) { return@withContext markDeleteUnknown() }
                 if (!isMarkdown(metadata.name) || metadata.name != file.displayName || !metadata.writable ||
                     VaultContentRevision.from(current) != expectedRevision ||
                     queryChildren(tree, parentId).none { it.id == file.documentId && it.name == metadata.name }
@@ -1470,7 +1470,7 @@ class AndroidVaultRepository(
         return VaultMutationResult.Conflict
     }
 
-    private suspend fun markDeleteUnknown(idempotencyKey: String): VaultMutationResult {
+    private fun markDeleteUnknown(): VaultMutationResult {
         // The dispatch boundary has not been crossed. Keep PREPARED so a later
         // retry can re-read the provider safely instead of terminalizing a transient read failure.
         return VaultMutationResult.OutcomeUnknown
