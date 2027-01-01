@@ -229,9 +229,16 @@ class RoomAgentRepository(
             )) {
                 "Recovery requires the current unexpired run owner."
             }
-            dao.listExecutionSteps(runId, AgentExecutionJournal.MAX_PAGE_SIZE)
-                .map(cipher::decryptExecutionStep)
-                .forEach { step ->
+            var afterSequence = Int.MIN_VALUE
+            while (true) {
+                val page = dao.listExecutionStepsAfter(
+                    runId,
+                    afterSequence,
+                    AgentExecutionJournal.MAX_PAGE_SIZE
+                ).map(cipher::decryptExecutionStep)
+                if (page.isEmpty()) break
+                afterSequence = page.last().sequence
+                page.forEach { step ->
                     val now = maxOf(clock.millis().coerceAtLeast(0), recoveredAtEpochMillis, currentLease.heartbeatAtEpochMillis)
                     currentLease = renewRunOwnership(currentLease, now, leaseDuration)
                         ?: error("Recovery lease expired or was superseded before the next checkpoint.")
@@ -278,9 +285,30 @@ class RoomAgentRepository(
                         }
                     }
                 }
+                }
+            }
             currentLease
         }
 
+
+    private suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
+        var afterSequence = Int.MIN_VALUE
+        while (true) {
+            val page = dao.listExecutionStepsAfter(
+                runId,
+                afterSequence,
+                AgentExecutionJournal.MAX_PAGE_SIZE
+            )
+            if (page.isEmpty()) return false
+            val steps = page.map(cipher::decryptExecutionStep)
+            if (steps.any {
+                    it.isRecoveryEligible ||
+                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                }
+            ) return true
+            afterSequence = steps.last().sequence
+        }
+    }
 
     override suspend fun claimRunOwnership(
         runId: String,
@@ -308,16 +336,7 @@ class RoomAgentRepository(
             // Terminal runs are reclaimable only when a durable checkpoint still needs
             // explicit recovery or independent reconciliation. A queued run interrupted
             // before dispatch has nothing left to recover and must not acquire a new lease.
-            val hasRecoverableCheckpoint = dao.listExecutionSteps(
-                runId,
-                com.irminsul.codex.domain.agent.AgentExecutionJournal.MAX_PAGE_SIZE
-            ).asSequence()
-                .map(cipher::decryptExecutionStep)
-                .any {
-                    it.isRecoveryEligible ||
-                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
-                }
-            if (!hasRecoverableCheckpoint) return@withContext null
+            if (!hasRecoverableCheckpoint(runId)) return@withContext null
         }
         val expiresAt = Math.addExact(nowEpochMillis, leaseDurationMillis)
         val tokenHash = ownerToken.sha256Hex()
