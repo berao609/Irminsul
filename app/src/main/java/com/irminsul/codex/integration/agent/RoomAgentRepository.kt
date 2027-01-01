@@ -285,7 +285,6 @@ class RoomAgentRepository(
                         }
                     }
                 }
-                }
             }
             currentLease
         }
