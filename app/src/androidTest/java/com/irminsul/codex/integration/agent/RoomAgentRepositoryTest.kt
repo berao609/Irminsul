@@ -588,6 +588,39 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun unownedCheckpointCannotAdvanceAfterRunBecomesTerminal() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-terminal-unowned-checkpoint"
+        val running = AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Reject stale unowned checkpoint updates.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        )
+        repository.createRun(running)
+        val prepared = executionStep().copy(id = "terminal-unowned-step", runId = runId)
+        repository.createStep(prepared)
+        repository.updateRun(running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "The run was terminalized before the stale checkpoint writer resumed.",
+            finishedAtEpochMillis = 400
+        ))
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                repository.updateStep(prepared.copy(
+                    status = AgentExecutionStepStatus.APPROVED,
+                    updatedAtEpochMillis = 401
+                ))
+            }
+        }
+        assertEquals(AgentExecutionStepStatus.PREPARED, repository.getStep(prepared.id)!!.status)
+    }
+
+    @Test
     fun interruptedRecoveryClassifiesCheckpointsBeyondTheFirstPage() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
