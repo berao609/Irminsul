@@ -1214,6 +1214,9 @@ class AndroidVaultRepository(
                     )
                     return@withContext VaultMutationResult.Conflict
                 }
+                if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
+                    return@withContext markRenameConflict(idempotencyKey)
+                }
                 requireCurrentWritePermission(tree)
                 indexCache.clear(tree.toString())
                 val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
@@ -1409,6 +1412,10 @@ class AndroidVaultRepository(
                 } catch (_: Exception) { return@withContext markDeleteUnknown() }
                 if (!isMarkdown(metadata.name) || metadata.name != file.displayName || !metadata.writable ||
                     VaultContentRevision.from(current) != expectedRevision ||
+                    queryChildren(tree, parentId).none { it.id == file.documentId && it.name == metadata.name }
+                ) return@withContext markDeleteFailed(idempotencyKey)
+                val latestBytes = readDocumentBytes(sourceUri)
+                if (VaultContentRevision.from(latestBytes) != expectedRevision ||
                     queryChildren(tree, parentId).none { it.id == file.documentId && it.name == metadata.name }
                 ) return@withContext markDeleteFailed(idempotencyKey)
                 requireCurrentWritePermission(tree)
