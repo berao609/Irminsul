@@ -1195,6 +1195,7 @@ class AndroidVaultRepository(
                     )
                 }
 
+                recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
                 val metadata = queryMetadata(sourceUri)
                     ?: return@withContext markRenameConflict(idempotencyKey)
                 if (!isMarkdown(metadata.name) || metadata.name != file.displayName || !metadata.writable ||
@@ -1397,6 +1398,7 @@ class AndroidVaultRepository(
                         )
                     )
                 }
+                recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
                 val metadata = queryMetadata(sourceUri)
                     ?: return@withContext markDeleteFailed(idempotencyKey)
 
