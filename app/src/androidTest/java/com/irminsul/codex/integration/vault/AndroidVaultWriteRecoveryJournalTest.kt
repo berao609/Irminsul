@@ -181,6 +181,17 @@ class AndroidVaultWriteRecoveryJournalTest {
         journal.writeOperationReceipt(renamePrepared)
         val renameDispatching = renamePrepared.copy(state = "DISPATCHING")
         journal.writeOperationReceipt(renameDispatching)
+        try {
+            journal.writeOperationReceipt(
+                renameDispatching.copy(state = "VERIFIED", resultDocumentId = "unacknowledged-document")
+            )
+            fail("A rename cannot be verified without a persisted provider acknowledgement.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
         val renameAcknowledged = renameDispatching.copy(
             state = "ACKNOWLEDGED", resultDocumentId = "renamed-document"
         )
