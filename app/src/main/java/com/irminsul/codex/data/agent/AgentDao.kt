@@ -49,9 +49,7 @@ interface AgentDao {
                               'APPROVED',
                               'EXECUTING',
                               'OUTCOME_UNKNOWN',
-                              'RECOVERY_PENDING',
-                              'INTERRUPTED',
-                              'LEASE_EXPIRED'
+                              'RECOVERY_PENDING'
                           )
                     )
                 )
