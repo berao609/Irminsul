@@ -184,6 +184,33 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun durableDeleteRejectsFalsePositiveProviderAcknowledgement() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            acknowledgeDeleteWithoutRemoving = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+
+        val result = repository.deleteMarkdownIdempotently(
+            file,
+            VaultContentRevision.from(ORIGINAL_CONTENT),
+            "delete-false-ack-${System.currentTimeMillis()}",
+            "2".repeat(64)
+        )
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Conflict, result)
+        assertEquals(1, provider.deleteCount)
+        assertTrue(provider.children.containsKey(TARGET_ID))
+    }
+
+    @Test
     fun revokedWritePermissionImmediatelyBeforeRenamePreventsProviderMutation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
