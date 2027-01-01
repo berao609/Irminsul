@@ -4236,3 +4236,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added cancelled-run recovery coverage to the Room integration path: cancelled runs with unknown external effects can claim a fenced lease, persist an encrypted identity-bound reconciliation receipt, and update the checkpoint under the owner fence.
 - Additional commits: `7fe9b770e7bda2304ca9651b0b971d67e4f16698`, `68d83552d581411111f159efe846848f087c1121`, `e6069a7f5bd92e0f336571984c2cdc046bdcb8ac`, `f26a8f20795222bc3774a0231f1aa64fb56ff1b5`, `f571e0976aa82666c84bee1ee58e94dbf6d30f73`, `4aca7a1ea7c313063569fb27ce85b630b2298a6c`.
 - Verification is still pending on the latest exact PR head. No local Gradle, physical-device, or real-provider acceptance is claimed.
+
+
+### Reconciliation evidence completeness — 2027-01-01
+
+- Enriched destructive-operation reconciliation evidence with operation type, parent document ID, original and target names, provider-returned document ID, resource identity hash, and current content revision. Evidence can now explain exactly which external resource and postcondition were reconciled.
+- Added assertions that recovered rename/delete results retain their operation and parent/target identity in the evidence payload.
+- The crash-boundary tests now cover: PREPARED receipt resumed after repository recreation; DISPATCHING receipt preserved as unknown with zero provider calls; provider mutation followed by lost response; and ACKNOWLEDGED receipt verified by `reconcileMutation` after repository recreation without replay.
+- Latest test commit: `9cee9c5115ac4db7e7bcbbdc5c39dbfd458091c3`.
+- Exact-head CI is queued/pending for the latest PR head. No compile, instrumentation, CodeQL, or physical-provider pass is claimed.
