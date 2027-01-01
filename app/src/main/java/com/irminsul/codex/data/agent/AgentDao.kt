@@ -321,7 +321,7 @@ interface AgentDao {
           AND leaseExpiresAtEpochMillis > :nowEpochMillis
           AND heartbeatAtEpochMillis = :expectedHeartbeatAtEpochMillis
                 AND heartbeatAtEpochMillis <= :nowEpochMillis
-          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('QUEUED', 'RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED'))
+          AND EXISTS (SELECT 1 FROM agent_runs WHERE id = :runId AND status IN ('QUEUED', 'RUNNING', 'FAILED', 'INTERRUPTED', 'LEASE_EXPIRED', 'CANCELLED'))
     """)
     suspend fun renewRunOwnershipIfCurrent(
         runId: String,
