@@ -985,13 +985,15 @@ class AndroidVaultRepository(
                 if (preflightChildren.any { it.id == documentId }) {
                     writeRecoveryJournal.writeOperationReceipt(
                         VaultMutationReceipt(receiptKey, tree.toString(), documentId,
-                            requestRevision, contentRevision, "CONFLICT", resourceIdentitySha256)
+                            requestRevision, contentRevision, "CONFLICT", resourceIdentitySha256,
+                            operationType = "CREATE")
                     )
                     return@withContext VaultCreateResult.Conflict
                 }
                 val createdDocumentUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
                 val createdReceipt = VaultMutationReceipt(receiptKey, tree.toString(), documentId,
-                    requestRevision, contentRevision, "CREATED", resourceIdentitySha256)
+                    requestRevision, contentRevision, "CREATED", resourceIdentitySha256,
+                    operationType = "CREATE")
                 // Persist the provider identity before writing any canonical content.
                 writeRecoveryJournal.writeOperationReceipt(createdReceipt)
 
