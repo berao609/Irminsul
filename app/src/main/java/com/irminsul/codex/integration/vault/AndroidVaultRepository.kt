@@ -1220,8 +1220,12 @@ class AndroidVaultRepository(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    markMutationOutcomeUnknown(idempotencyKey)
                     return@withContext VaultMutationResult.OutcomeUnknown
-                } ?: return@withContext VaultMutationResult.OutcomeUnknown
+                } ?: run {
+                    markMutationOutcomeUnknown(idempotencyKey)
+                    return@withContext VaultMutationResult.OutcomeUnknown
+                }
                 val resultId = DocumentsContract.getDocumentId(renamedUri)
                 val acknowledged = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
                     .copy(state = "ACKNOWLEDGED", resultDocumentId = resultId)
@@ -1410,9 +1414,13 @@ class AndroidVaultRepository(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    markMutationOutcomeUnknown(idempotencyKey)
                     return@withContext VaultMutationResult.OutcomeUnknown
                 }
-                if (!acknowledged) return@withContext VaultMutationResult.OutcomeUnknown
+                if (!acknowledged) {
+                    markMutationOutcomeUnknown(idempotencyKey)
+                    return@withContext VaultMutationResult.OutcomeUnknown
+                }
                 val dispatched = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
                     .copy(state = "ACKNOWLEDGED")
                 writeRecoveryJournal.writeOperationReceipt(dispatched)
@@ -1435,6 +1443,19 @@ class AndroidVaultRepository(
             }
         } finally {
             MUTATION_MUTEX.unlock()
+        }
+    }
+
+    private suspend fun markMutationOutcomeUnknown(idempotencyKey: String) {
+        try {
+            val receipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey) ?: return
+            if (receipt.state == "DISPATCHING") {
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "OUTCOME_UNKNOWN"))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // DISPATCHING is already durable and has the same no-replay behavior.
         }
     }
 
