@@ -168,10 +168,14 @@ class AndroidVaultRepositoryRenameRaceTest {
         journal.writeOperationReceipt(receipt)
         journal.writeOperationReceipt(receipt.copy(state = "DISPATCHING"))
 
-        val result = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
-            .renameMarkdownIdempotently(file, expected, REQUESTED_NAME, key, resourceIdentity(tree))
+        val recreated = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val result = recreated.renameMarkdownIdempotently(
+            file, expected, REQUESTED_NAME, key, resourceIdentity(tree)
+        )
+        val reconciliation = recreated.reconcileMutation(key)
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, result)
+        assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.StillUnknown)
         assertEquals(0, provider.renameCount)
         assertEquals("DISPATCHING", journal.readOperationReceipt(key)?.state)
     }
@@ -200,10 +204,14 @@ class AndroidVaultRepositoryRenameRaceTest {
         journal.writeOperationReceipt(receipt)
         journal.writeOperationReceipt(receipt.copy(state = "DISPATCHING"))
 
-        val result = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
-            .deleteMarkdownIdempotently(file, expected, key, resourceIdentity(tree))
+        val recreated = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val result = recreated.deleteMarkdownIdempotently(
+            file, expected, key, resourceIdentity(tree)
+        )
+        val reconciliation = recreated.reconcileMutation(key)
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, result)
+        assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.StillUnknown)
         assertEquals(0, provider.deleteCount)
         assertEquals("DISPATCHING", journal.readOperationReceipt(key)?.state)
     }
