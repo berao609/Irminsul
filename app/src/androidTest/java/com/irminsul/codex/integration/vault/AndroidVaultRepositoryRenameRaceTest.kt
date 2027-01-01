@@ -146,9 +146,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         val first = repository.renameMarkdownIdempotently(
             file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
         )
-        val second = repository.renameMarkdownIdempotently(
-            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
-        )
+        val second = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+            .renameMarkdownIdempotently(
+                file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
+            )
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, second)
@@ -180,9 +181,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         val first = repository.deleteMarkdownIdempotently(
             file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
         )
-        val second = repository.deleteMarkdownIdempotently(
-            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
-        )
+        val second = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+            .deleteMarkdownIdempotently(
+                file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
+            )
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, second)
