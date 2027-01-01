@@ -1215,6 +1215,7 @@ class AndroidVaultRepository(
                     return@withContext VaultMutationResult.Conflict
                 }
                 requireCurrentWritePermission(tree)
+                indexCache.clear(tree.toString())
                 val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
                 writeRecoveryJournal.writeOperationReceipt(prepared.copy(state = "DISPATCHING"))
                 val renamedUri = try {
@@ -1411,6 +1412,7 @@ class AndroidVaultRepository(
                     queryChildren(tree, parentId).none { it.id == file.documentId && it.name == metadata.name }
                 ) return@withContext markDeleteFailed(idempotencyKey)
                 requireCurrentWritePermission(tree)
+                indexCache.clear(tree.toString())
                 val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
                 writeRecoveryJournal.writeOperationReceipt(prepared.copy(state = "DISPATCHING"))
                 val acknowledged = try {
