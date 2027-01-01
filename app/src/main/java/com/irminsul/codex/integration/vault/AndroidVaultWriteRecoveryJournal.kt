@@ -240,7 +240,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 require(record.targetName == null && record.sourceName == null && record.resultDocumentId == null)
                 require(
                     record.replacementRevision == sha256(
-                        ("delete\\u0000" + record.documentId).toByteArray(StandardCharsets.UTF_8)
+                        ("delete\u0000" + record.documentId).toByteArray(StandardCharsets.UTF_8)
                     )
                 )
             }
