@@ -152,6 +152,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, second)
         assertEquals(1, provider.renameCount)
         assertEquals(REQUESTED_NAME, provider.children[TARGET_ID])
+        assertEquals(
+            "OUTCOME_UNKNOWN",
+            AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state
+        )
     }
 
     @Test
@@ -182,6 +186,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, second)
         assertEquals(1, provider.deleteCount)
         assertFalse(provider.children.containsKey(TARGET_ID))
+        assertEquals(
+            "OUTCOME_UNKNOWN",
+            AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state
+        )
     }
 
     @Test
