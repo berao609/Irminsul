@@ -323,6 +323,85 @@ class AndroidVaultRepository(
                 put("currentRevision", currentRevision ?: JSONObject.NULL)
             }.toString()
 
+            if (receipt.operationType == "RENAME") {
+                if (receipt.state == "VERIFIED") {
+                    return@withContext VaultMutationReconciliation.ConfirmedSuccess(
+                        evidence(receipt.expectedRevision), observedAt, receipt.expectedRevision
+                    )
+                }
+                if (receipt.state == "FAILED") {
+                    return@withContext VaultMutationReconciliation.ConfirmedFailure(
+                        evidence(), observedAt, "The rename was rejected before provider dispatch."
+                    )
+                }
+                if (receipt.state == "DISPATCHING" || receipt.state == "OUTCOME_UNKNOWN") {
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "The rename may have reached the provider, but no durable provider acknowledgement was recorded."
+                    )
+                }
+                if (receipt.state == "CONFLICT") {
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "The provider state conflicts with the requested rename; no further mutation was attempted."
+                    )
+                }
+                if (receipt.state == "ACKNOWLEDGED") {
+                    val result = reconcileRenameReceipt(tree, receipt, "")
+                    if (result is VaultMutationResult.Completed) {
+                        writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "VERIFIED"))
+                        return@withContext VaultMutationReconciliation.ConfirmedSuccess(
+                            evidence(receipt.expectedRevision), observedAt, receipt.expectedRevision
+                        )
+                    }
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "The acknowledged rename could not be independently verified."
+                    )
+                }
+                return@withContext VaultMutationReconciliation.ConfirmedFailure(
+                    evidence(), observedAt, "The durable rename receipt proves dispatch had not started."
+                )
+            }
+            if (receipt.operationType == "DELETE") {
+                if (receipt.state == "VERIFIED") {
+                    return@withContext VaultMutationReconciliation.ConfirmedSuccess(
+                        evidence(), observedAt, receipt.expectedRevision
+                    )
+                }
+                if (receipt.state == "FAILED") {
+                    return@withContext VaultMutationReconciliation.ConfirmedFailure(
+                        evidence(), observedAt, "The delete was rejected before provider dispatch."
+                    )
+                }
+                if (receipt.state != "ACKNOWLEDGED") {
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "The delete outcome is not backed by a persisted positive provider acknowledgement."
+                    )
+                }
+                if (!hasPersistedPermission(tree, write = false)) {
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "Read permission is unavailable; deletion was not inferred from missing access."
+                    )
+                }
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, receipt.documentId)
+                val absent = try {
+                    queryMetadata(sourceUri) == null &&
+                        queryChildren(tree, requireNotNull(receipt.parentDocumentId))
+                            .none { it.id == receipt.documentId }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+                if (!absent) {
+                    return@withContext VaultMutationReconciliation.StillUnknown(
+                        observedAt, "The provider acknowledgement exists, but independent document and parent-folder readback does not prove removal."
+                    )
+                }
+                writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "VERIFIED"))
+                return@withContext VaultMutationReconciliation.ConfirmedSuccess(
+                    evidence(), observedAt, receipt.expectedRevision
+                )
+            }
+
             if (isCreate && receipt.state == "PREPARED") {
                 return@withContext VaultMutationReconciliation.ConfirmedFailure(
                     evidence(),
@@ -1089,8 +1168,15 @@ class AndroidVaultRepository(
                                     resultMetadata.size, resultMetadata.modified, resultMetadata.writable)
                             )
                         }
-                        "DISPATCHING", "ACKNOWLEDGED", "OUTCOME_UNKNOWN" ->
-                            return@withContext reconcileRenameReceipt(tree, prior, parentPath)
+                        "DISPATCHING", "ACKNOWLEDGED", "OUTCOME_UNKNOWN" -> {
+                            val reconciled = reconcileRenameReceipt(tree, prior, parentPath)
+                            if (prior.state == "ACKNOWLEDGED" && reconciled is VaultMutationResult.Completed) {
+                                writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
+                                removeOfflineCopyBestEffort(tree.toString(), file)
+                                indexCache.clear(tree.toString())
+                            }
+                            return@withContext reconciled
+                        }
                         "CONFLICT", "FAILED" -> return@withContext VaultMutationResult.Conflict
                         "PREPARED" -> Unit
                         else -> return@withContext VaultMutationResult.OutcomeUnknown
@@ -1224,7 +1310,10 @@ class AndroidVaultRepository(
                                     queryChildren(tree, parentId).any { it.id == file.documentId }
                             } catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { return@withContext VaultMutationResult.OutcomeUnknown }
-                            if (stillPresent) return@withContext VaultMutationResult.Conflict
+                            if (stillPresent) {
+                                writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "CONFLICT"))
+                                return@withContext VaultMutationResult.Conflict
+                            }
                             writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
                             removeOfflineCopyBestEffort(tree.toString(), file)
                             indexCache.clear(tree.toString())
