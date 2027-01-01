@@ -163,6 +163,27 @@ interface VaultRepository {
     suspend fun moveMarkdown(file: VaultFile, expectedRevision: String, targetRelativeFolder: String): VaultFile =
         throw UnsupportedOperationException("This vault provider does not support moving notes.")
 
+    /**
+     * Executes one rename under a durable identity. An uncertain prior dispatch is never replayed.
+     */
+    suspend fun renameMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        newName: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultMutationResult = VaultMutationResult.Unsupported
+
+    /**
+     * Executes one delete under a durable identity. An uncertain prior dispatch is never replayed.
+     */
+    suspend fun deleteMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultMutationResult = VaultMutationResult.Unsupported
+
     suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile
     suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String)
 }
@@ -198,6 +219,13 @@ sealed interface VaultCreateResult {
     data object Conflict : VaultCreateResult
     data object OutcomeUnknown : VaultCreateResult
     data object Unsupported : VaultCreateResult
+}
+
+sealed interface VaultMutationResult {
+    data class Completed(val file: VaultFile? = null) : VaultMutationResult
+    data object Conflict : VaultMutationResult
+    data object OutcomeUnknown : VaultMutationResult
+    data object Unsupported : VaultMutationResult
 }
 
 data class VaultLocation(
