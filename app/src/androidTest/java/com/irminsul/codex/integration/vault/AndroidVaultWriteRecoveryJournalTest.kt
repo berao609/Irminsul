@@ -221,6 +221,16 @@ class AndroidVaultWriteRecoveryJournalTest {
                 expected.message
             )
         }
+        try {
+            journal.writeOperationReceipt(renameVerified.copy(resultDocumentId = "other-document"))
+            fail("A provider result document identity cannot be rebound after acknowledgement.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+        assertEquals(renameVerified, journal.readOperationReceipt(renamePrepared.idempotencyKey))
         assertEquals(deleteAcknowledged, journal.readOperationReceipt(deletePrepared.idempotencyKey))
     }
 
