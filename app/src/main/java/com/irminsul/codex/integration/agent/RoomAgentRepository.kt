@@ -295,12 +295,14 @@ class RoomAgentRepository(
                 com.irminsul.codex.domain.agent.AgentRunStatus.RUNNING.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.FAILED.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.INTERRUPTED.name,
-                com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name
+                com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name,
+                com.irminsul.codex.domain.agent.AgentRunStatus.CANCELLED.name
             )) return@withContext null
         if (run.status in setOf(
                 com.irminsul.codex.domain.agent.AgentRunStatus.FAILED.name,
                 com.irminsul.codex.domain.agent.AgentRunStatus.INTERRUPTED.name,
-                com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name
+                com.irminsul.codex.domain.agent.AgentRunStatus.LEASE_EXPIRED.name,
+                com.irminsul.codex.domain.agent.AgentRunStatus.CANCELLED.name
             )
         ) {
             // Terminal runs are reclaimable only when a durable checkpoint still needs
