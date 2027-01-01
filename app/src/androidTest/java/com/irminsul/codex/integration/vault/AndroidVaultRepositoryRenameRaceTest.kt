@@ -50,7 +50,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             isWritable = true
         )
 
-        assertThrows(com.irminsul.codex.domain.vault.VaultConflictException::class.java) {
+        val error = assertThrows(VaultStorageException::class.java) {
             runBlocking {
                 repository.renameMarkdown(
                     file,
@@ -60,6 +60,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             }
         }
 
+        assertTrue(error.message.orEmpty().contains("vault may contain a duplicate"))
         // The provider introduced a competing target name during dispatch. Irminsul
         // restores the original document and verifies its exact bytes before failing.
         assertEquals(2, provider.renameCount)
@@ -361,7 +362,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             resourceIdentity(tree)
         )
 
-        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Conflict, result)
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.ProviderConflict, result)
         assertEquals(1, provider.deleteCount)
         assertTrue(provider.children.containsKey(TARGET_ID))
     }
