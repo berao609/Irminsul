@@ -4245,3 +4245,12 @@ The following safeguards were accepted before expanding the multi-model speciali
 - The crash-boundary tests now cover: PREPARED receipt resumed after repository recreation; DISPATCHING receipt preserved as unknown with zero provider calls; provider mutation followed by lost response; and ACKNOWLEDGED receipt verified by `reconcileMutation` after repository recreation without replay.
 - Latest test commit: `9cee9c5115ac4db7e7bcbbdc5c39dbfd458091c3`.
 - Exact-head CI is queued/pending for the latest PR head. No compile, instrumentation, CodeQL, or physical-provider pass is claimed.
+
+
+### Vault selection and mutation serialization — 2027-01-01
+
+- Root cause: destructive mutations held the process-wide Vault mutation mutex, but `selectVault` and `clearVault` did not. A disconnect or vault switch could therefore commit while an earlier mutation was still operating against the old tree.
+- Both selection and disconnection now acquire the same mutex as provider mutations. The selected tree cannot change until the active mutation has either verified its provider postcondition or returned an explicit uncertain outcome.
+- Added an Android concurrency regression that blocks the provider rename call, starts disconnection concurrently, verifies the selected tree remains active while the mutation owns the lock, then releases the provider and verifies disconnection completes afterward.
+- Commits: `2dbcd7b95c19bcc8e61bef1fed9f2361a8d78dd2`, `da710513d8b11b5b5fa53c49f5925a310ddfaa03`.
+- Exact-head CI is pending. Physical SAF and cloud-provider acceptance remain open.
