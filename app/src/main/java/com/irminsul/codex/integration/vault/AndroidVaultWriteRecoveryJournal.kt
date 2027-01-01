@@ -144,6 +144,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 .put("operationType", record.operationType)
                 .put("parentDocumentId", record.parentDocumentId ?: JSONObject.NULL)
                 .put("targetName", record.targetName ?: JSONObject.NULL)
+                .put("sourceName", record.sourceName ?: JSONObject.NULL)
                 .put("resultDocumentId", record.resultDocumentId ?: JSONObject.NULL)
                 .toString().toByteArray(StandardCharsets.UTF_8)
             require(payload.size + IV_BYTES + TAG_BYTES <= MAX_RECEIPT_BYTES) {
@@ -193,7 +194,8 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 operationType,
                 json.optString("parentDocumentId").takeIf { it.isNotBlank() && it != "null" },
                 json.optString("targetName").takeIf { it.isNotBlank() && it != "null" },
-                json.optString("resultDocumentId").takeIf { it.isNotBlank() && it != "null" }
+                json.optString("resultDocumentId").takeIf { it.isNotBlank() && it != "null" },
+                json.optString("sourceName").takeIf { it.isNotBlank() && it != "null" }
             ).also(::validateOperationReceipt)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -223,7 +225,9 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             record.targetName.length <= 100))
         require(record.resultDocumentId == null || (record.resultDocumentId.isNotBlank() &&
             record.resultDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
-        if (record.operationType == "RENAME") require(record.parentDocumentId != null && record.targetName != null)
+        if (record.operationType == "RENAME") require(
+            record.parentDocumentId != null && record.targetName != null && record.sourceName != null
+        )
         if (record.operationType == "DELETE") require(record.parentDocumentId != null)
     }
 
@@ -239,6 +243,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             previous.resourceIdentitySha256 != next.resourceIdentitySha256 ||
             previous.parentDocumentId != next.parentDocumentId ||
             previous.targetName != next.targetName ||
+            previous.sourceName != next.sourceName ||
             (previous.resultDocumentId != null && previous.resultDocumentId != next.resultDocumentId)
         ) return false
         if (previous.operationType == "RENAME" || previous.operationType == "DELETE") {
@@ -246,7 +251,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             return when (previous.state) {
                 "PREPARED" -> next.state in setOf("DISPATCHING", "FAILED")
                 "DISPATCHING" -> next.state in setOf("ACKNOWLEDGED", "VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
-                "ACKNOWLEDGED" -> next.state in setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
+                "ACKNOWLEDGED" -> next.state in setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN", "FAILED")
                 else -> false
             }
         }
@@ -377,5 +382,6 @@ internal data class VaultMutationReceipt(
     val operationType: String = if (documentId == "PENDING") "CREATE" else "UPDATE",
     val parentDocumentId: String? = null,
     val targetName: String? = null,
-    val resultDocumentId: String? = null
+    val resultDocumentId: String? = null,
+    val sourceName: String? = null
 )
