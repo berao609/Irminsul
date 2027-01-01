@@ -1137,6 +1137,10 @@ class AndroidVaultRepository(
         try {
             return withContext(ioDispatcher) {
                 val tree = selectedTree(write = true)
+                if (resourceIdentitySha256 != mutationIdentityHash(
+                        "vault-resource-v1", tree.toString(), file.documentId
+                    )
+                ) return@withContext VaultMutationResult.Conflict
                 val safeName = VaultFileName.validate(newName)
                 val parentPath = file.relativePath.substringBeforeLast('/', "")
                 val parentUri = resolveDirectory(tree, parentPath)
@@ -1338,6 +1342,10 @@ class AndroidVaultRepository(
         try {
             return withContext(ioDispatcher) {
                 val tree = selectedTree(write = true)
+                if (resourceIdentitySha256 != mutationIdentityHash(
+                        "vault-resource-v1", tree.toString(), file.documentId
+                    )
+                ) return@withContext VaultMutationResult.Conflict
                 val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
                 val parentPath = file.relativePath.substringBeforeLast('/', "")
                 val parentUri = resolveDirectory(tree, parentPath)
