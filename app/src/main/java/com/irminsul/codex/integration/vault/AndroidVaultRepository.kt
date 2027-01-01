@@ -1182,7 +1182,12 @@ class AndroidVaultRepository(
                             }
                             return@withContext reconciled
                         }
-                        "CONFLICT", "FAILED" -> return@withContext VaultMutationResult.Conflict
+                        "CONFLICT" -> return@withContext VaultMutationResult.ProviderConflict
+                        "FAILED" -> return@withContext if (prior.resultDocumentId != null) {
+                            VaultMutationResult.ProviderConflict
+                        } else {
+                            VaultMutationResult.Conflict
+                        }
                         "PREPARED" -> Unit
                         else -> return@withContext VaultMutationResult.OutcomeUnknown
                     }
@@ -1241,7 +1246,7 @@ class AndroidVaultRepository(
                     writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "VERIFIED"))
                     removeOfflineCopyBestEffort(tree.toString(), file)
                     indexCache.clear(tree.toString())
-                } else if (result == VaultMutationResult.Conflict) {
+                } else if (result == VaultMutationResult.ProviderConflict) {
                     val targetCollision = try {
                         queryChildren(tree, parentId).count {
                             it.name.equals(safeName, ignoreCase = true)
@@ -1284,12 +1289,12 @@ class AndroidVaultRepository(
         val matchingTargetNames = entries.filter {
             it.name.equals(receipt.targetName, ignoreCase = true)
         }
-        if (!isMarkdown(metadata.name) || metadata.name != receipt.targetName ||
+        if (matchingTargetNames.size != 1 ||
+            !isMarkdown(metadata.name) || metadata.name != receipt.targetName ||
             VaultContentRevision.from(bytes) != receipt.expectedRevision ||
             entries.none { it.id == resultId && it.name == receipt.targetName } ||
-            matchingTargetNames.size != 1 ||
             (resultId != receipt.documentId && entries.any { it.id == receipt.documentId })
-        ) return VaultMutationResult.Conflict
+        ) return VaultMutationResult.ProviderConflict
         return VaultMutationResult.Completed(
             VaultFile(resultId, metadata.name,
                 if (parentPath.isEmpty()) metadata.name else "$parentPath/${metadata.name}",
@@ -1380,7 +1385,7 @@ class AndroidVaultRepository(
                             catch (_: Exception) { return@withContext VaultMutationResult.OutcomeUnknown }
                             if (stillPresent) {
                                 writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "CONFLICT"))
-                                return@withContext VaultMutationResult.Conflict
+                                return@withContext VaultMutationResult.ProviderConflict
                             }
                             writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
                             removeOfflineCopyBestEffort(tree.toString(), file)
@@ -1390,7 +1395,8 @@ class AndroidVaultRepository(
                         "DISPATCHING", "OUTCOME_UNKNOWN" ->
                             return@withContext VaultMutationResult.OutcomeUnknown
                         "VERIFIED" -> return@withContext VaultMutationResult.Completed()
-                        "CONFLICT", "FAILED" -> return@withContext VaultMutationResult.Conflict
+                        "CONFLICT" -> return@withContext VaultMutationResult.ProviderConflict
+                        "FAILED" -> return@withContext VaultMutationResult.Conflict
                         "PREPARED" -> Unit
                         else -> return@withContext VaultMutationResult.OutcomeUnknown
                     }
@@ -1447,7 +1453,7 @@ class AndroidVaultRepository(
                 }
                 if (stillPresent) {
                     writeRecoveryJournal.writeOperationReceipt(dispatched.copy(state = "CONFLICT"))
-                    return@withContext VaultMutationResult.Conflict
+                    return@withContext VaultMutationResult.ProviderConflict
                 }
                 writeRecoveryJournal.writeOperationReceipt(dispatched.copy(state = "VERIFIED"))
                 removeOfflineCopyBestEffort(tree.toString(), file)
@@ -1507,7 +1513,10 @@ class AndroidVaultRepository(
             is VaultMutationResult.Completed -> result.file
                 ?: throw VaultStorageException("The provider completed the rename but returned no verified document.")
             VaultMutationResult.Conflict -> throw VaultConflictException(
-                "The rename conflicts with the current provider state. No further mutation was attempted."
+                "The source document changed before rename dispatch. No mutation was attempted."
+            )
+            VaultMutationResult.ProviderConflict -> throw VaultStorageException(
+                "The provider rename postcondition could not be verified: content changed during the provider operation or the vault may contain a duplicate."
             )
             VaultMutationResult.OutcomeUnknown -> throw VaultStorageException(
                 "The rename may have reached the provider, but its outcome is unknown. Inspect the vault before attempting another rename."
@@ -1527,7 +1536,10 @@ class AndroidVaultRepository(
         when (deleteMarkdownIdempotently(file, expectedRevision, operationKey, resourceIdentity)) {
             is VaultMutationResult.Completed -> Unit
             VaultMutationResult.Conflict -> throw VaultConflictException(
-                "The delete conflicts with the current provider state. No further mutation was attempted."
+                "The source document changed before delete dispatch. No mutation was attempted."
+            )
+            VaultMutationResult.ProviderConflict -> throw VaultStorageException(
+                "The provider acknowledged deletion, but the note is still present in the parent folder."
             )
             VaultMutationResult.OutcomeUnknown -> throw VaultStorageException(
                 "The delete may have reached the provider, but its outcome is unknown. Do not retry it automatically; inspect the vault first."
