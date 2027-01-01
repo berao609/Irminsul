@@ -385,7 +385,7 @@ class AssistantRecoveredExecutionCoordinatorTest {
             journal,
             externalReconciliationDispatcher {
                 AgentExternalEffectReconciliationResult.ConfirmedSuccess(
-                    """{"provider_receipt":"confirmed-after-cancel"}""", 1_001L
+                    """{"provider_receipt":"confirmed-after-cancel"}""", 1_000L
                 )
             },
             AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
