@@ -67,6 +67,62 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun durableRenameReceiptSurvivesRetryWithoutDispatchingRenameTwice() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply { createDuplicateOnRename = false }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "rename-receipt-${System.currentTimeMillis()}"
+        val resource = "d".repeat(64)
+
+        val first = repository.renameMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
+        )
+        val second = repository.renameMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
+        )
+
+        assertTrue(first is com.irminsul.codex.domain.vault.VaultMutationResult.Completed)
+        assertTrue(second is com.irminsul.codex.domain.vault.VaultMutationResult.Completed)
+        assertEquals(1, provider.renameCount)
+        assertEquals(REQUESTED_NAME, provider.children[TARGET_ID])
+    }
+
+    @Test
+    fun durableDeleteReceiptDoesNotDispatchDeleteTwice() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree)
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "delete-receipt-${System.currentTimeMillis()}"
+        val resource = "e".repeat(64)
+
+        val first = repository.deleteMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
+        )
+        val second = repository.deleteMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
+        )
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Completed(), first)
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Completed(), second)
+        assertEquals(1, provider.deleteCount)
+        assertFalse(provider.children.containsKey(TARGET_ID))
+    }
+
+    @Test
     fun revokedWritePermissionImmediatelyBeforeRenamePreventsProviderMutation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
