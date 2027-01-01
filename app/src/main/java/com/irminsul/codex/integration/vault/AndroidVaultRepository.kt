@@ -366,9 +366,9 @@ class AndroidVaultRepository(
                         evidence(), observedAt, receipt.expectedRevision
                     )
                 }
-                if (receipt.state == "FAILED") {
+                if (receipt.state == "FAILED" || receipt.state == "PREPARED") {
                     return@withContext VaultMutationReconciliation.ConfirmedFailure(
-                        evidence(), observedAt, "The delete was rejected before provider dispatch."
+                        evidence(), observedAt, "The delete receipt proves provider dispatch had not started."
                     )
                 }
                 if (receipt.state != "ACKNOWLEDGED") {
