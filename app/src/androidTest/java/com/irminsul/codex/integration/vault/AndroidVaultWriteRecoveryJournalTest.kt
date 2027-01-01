@@ -166,6 +166,65 @@ class AndroidVaultWriteRecoveryJournalTest {
     }
 
     @Test
+    fun renameAndDeleteReceiptsPersistDispatchAndAcknowledgementWithoutReplayTransitions() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val tree = "content://test.provider/tree/destructive"
+        val baseKey = "destructive-" + System.currentTimeMillis()
+        val revision = "a".repeat(64)
+
+        val renamePrepared = VaultMutationReceipt(
+            baseKey + "-rename", tree, "source-document",
+            revision, revision, "PREPARED", "b".repeat(64),
+            "RENAME", "parent-document", "renamed.md"
+        )
+        journal.writeOperationReceipt(renamePrepared)
+        val renameDispatching = renamePrepared.copy(state = "DISPATCHING")
+        journal.writeOperationReceipt(renameDispatching)
+        val renameAcknowledged = renameDispatching.copy(
+            state = "ACKNOWLEDGED", resultDocumentId = "renamed-document"
+        )
+        journal.writeOperationReceipt(renameAcknowledged)
+        val renameVerified = renameAcknowledged.copy(state = "VERIFIED")
+        journal.writeOperationReceipt(renameVerified)
+        assertEquals(renameVerified, AndroidVaultWriteRecoveryJournal(context)
+            .readOperationReceipt(renamePrepared.idempotencyKey))
+
+        val deletePrepared = VaultMutationReceipt(
+            baseKey + "-delete", tree, "delete-document",
+            revision, revision, "PREPARED", "c".repeat(64),
+            "DELETE", "parent-document"
+        )
+        journal.writeOperationReceipt(deletePrepared)
+        val deleteDispatching = deletePrepared.copy(state = "DISPATCHING")
+        journal.writeOperationReceipt(deleteDispatching)
+        val deleteAcknowledged = deleteDispatching.copy(state = "ACKNOWLEDGED")
+        journal.writeOperationReceipt(deleteAcknowledged)
+        assertEquals(deleteAcknowledged, AndroidVaultWriteRecoveryJournal(context)
+            .readOperationReceipt(deletePrepared.idempotencyKey))
+
+        try {
+            journal.writeOperationReceipt(deleteAcknowledged.copy(state = "FAILED"))
+            fail("An acknowledged delete cannot be rewritten as a pre-dispatch failure.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+        try {
+            journal.writeOperationReceipt(renameVerified.copy(targetName = "other.md"))
+            fail("A durable rename key cannot be rebound to another target name.")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "The vault mutation receipt cannot move backwards or change a terminal outcome.",
+                expected.message
+            )
+        }
+        assertEquals(deleteAcknowledged, journal.readOperationReceipt(deletePrepared.idempotencyKey))
+    }
+
+    @Test
     fun operationReceiptRejectsOversizedIdentityMetadataBeforeWriting() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val journal = AndroidVaultWriteRecoveryJournal(context)
