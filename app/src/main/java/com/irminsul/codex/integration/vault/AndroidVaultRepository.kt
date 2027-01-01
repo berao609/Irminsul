@@ -1254,9 +1254,10 @@ class AndroidVaultRepository(
         val entries = try { queryChildren(tree, requireNotNull(receipt.parentDocumentId)) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { return VaultMutationResult.OutcomeUnknown }
-        if (metadata.name != receipt.targetName ||
+        if (!isMarkdown(metadata.name) || metadata.name != receipt.targetName ||
             VaultContentRevision.from(bytes) != receipt.expectedRevision ||
-            entries.none { it.id == resultId && it.name == receipt.targetName }
+            entries.none { it.id == resultId && it.name == receipt.targetName } ||
+            (resultId != receipt.documentId && entries.any { it.id == receipt.documentId })
         ) return VaultMutationResult.Conflict
         return VaultMutationResult.Completed(
             VaultFile(resultId, metadata.name,
