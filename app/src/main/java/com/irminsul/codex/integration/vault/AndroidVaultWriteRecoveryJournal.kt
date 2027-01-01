@@ -238,7 +238,8 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             previous.replacementRevision != next.replacementRevision ||
             previous.resourceIdentitySha256 != next.resourceIdentitySha256 ||
             previous.parentDocumentId != next.parentDocumentId ||
-            previous.targetName != next.targetName
+            previous.targetName != next.targetName ||
+            (previous.resultDocumentId != null && previous.resultDocumentId != next.resultDocumentId)
         ) return false
         if (previous.operationType == "RENAME" || previous.operationType == "DELETE") {
             if (previous.documentId != next.documentId) return false
