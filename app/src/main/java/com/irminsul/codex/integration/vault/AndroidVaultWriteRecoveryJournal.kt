@@ -227,10 +227,28 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             record.sourceName.length <= 100))
         require(record.resultDocumentId == null || (record.resultDocumentId.isNotBlank() &&
             record.resultDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
-        if (record.operationType == "RENAME") require(
-            record.parentDocumentId != null && record.targetName != null && record.sourceName != null
-        )
-        if (record.operationType == "DELETE") require(record.parentDocumentId != null)
+        when (record.operationType) {
+            "RENAME" -> {
+                require(record.parentDocumentId != null && record.targetName != null && record.sourceName != null)
+                require(record.replacementRevision == sha256(record.targetName.toByteArray(StandardCharsets.UTF_8)))
+                if (record.state in setOf("ACKNOWLEDGED", "VERIFIED")) {
+                    require(record.resultDocumentId != null)
+                }
+            }
+            "DELETE" -> {
+                require(record.parentDocumentId != null)
+                require(record.targetName == null && record.sourceName == null && record.resultDocumentId == null)
+                require(
+                    record.replacementRevision == sha256(
+                        ("delete\\u0000" + record.documentId).toByteArray(StandardCharsets.UTF_8)
+                    )
+                )
+            }
+            "UPDATE", "CREATE" -> require(
+                record.parentDocumentId == null && record.targetName == null &&
+                    record.sourceName == null && record.resultDocumentId == null
+            )
+        }
     }
 
     private fun isAllowedReceiptTransition(
@@ -252,7 +270,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             if (previous.documentId != next.documentId) return false
             return when (previous.state) {
                 "PREPARED" -> next.state in setOf("DISPATCHING", "FAILED")
-                "DISPATCHING" -> next.state in setOf("ACKNOWLEDGED", "VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
+                "DISPATCHING" -> next.state in setOf("ACKNOWLEDGED", "CONFLICT", "OUTCOME_UNKNOWN")
                 "ACKNOWLEDGED" -> next.state in (
                     if (previous.operationType == "RENAME") {
                         setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN", "FAILED")
