@@ -251,6 +251,50 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun cancelledRunWithUnknownExternalOutcomeRemainsClaimableForReconciliation() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val running = AgentRun(
+            id = "cancelled-with-unknown-effect",
+            agentId = profile.id,
+            prompt = "Reconcile an external operation after user cancellation.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 450L,
+            startedAtEpochMillis = 451L
+        )
+        repository.createRun(running)
+        repository.createStep(
+            executionStep().copy(
+                id = "cancelled-unknown-checkpoint",
+                runId = running.id,
+                status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                failureReason = "The provider response was lost during cancellation.",
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                updatedAtEpochMillis = 452L
+            )
+        )
+        val cancelled = running.copy(
+            status = AgentRunStatus.CANCELLED,
+            result = "The user cancelled while an external outcome remained unknown.",
+            finishedAtEpochMillis = 453L
+        )
+        repository.updateRun(cancelled)
+
+        val lease = repository.claimRunOwnership(
+            runId = cancelled.id,
+            ownerToken = "valid-cancelled-reconciliation-owner",
+            nowEpochMillis = 454L,
+            leaseDurationMillis = 60_000L
+        )
+
+        assertNotNull(
+            "Cancellation must not make an unknown external effect permanently unreconcilable.",
+            lease
+        )
+        assertEquals(cancelled.id, lease?.runId)
+    }
+
+    @Test
     fun queuedRunCanEnterRunningOnlyUnderLeaseAndRetainsLeaseUntilTerminalCommit() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
