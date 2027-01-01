@@ -1193,7 +1193,7 @@ class AndroidVaultRepository(
 
                 val metadata = queryMetadata(sourceUri)
                     ?: return@withContext markRenameConflict(idempotencyKey)
-                if (!isMarkdown(metadata.name) || !metadata.writable ||
+                if (!isMarkdown(metadata.name) || metadata.name != file.displayName || !metadata.writable ||
                     VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision
                 ) return@withContext markRenameConflict(idempotencyKey)
                 try {
@@ -1451,6 +1451,11 @@ class AndroidVaultRepository(
     ): VaultFile {
         val tree = selectedTree(write = true)
         val safeName = VaultFileName.validate(newName)
+        if (safeName == file.displayName) {
+            val current = readMarkdown(file)
+            if (current.revision != expectedRevision) throw VaultConflictException()
+            return current.file
+        }
         val operationKey = "vault-rename:" + mutationIdentityHash(
             tree.toString(), file.documentId, expectedRevision, safeName
         )
