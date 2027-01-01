@@ -358,6 +358,7 @@ class AgentViewModelTest {
                 expiresAtEpochMillis = nowEpochMillis + leaseDurationMillis).also { leases[lease.runId] = it }
         }
         override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            require(releasedAtEpochMillis >= lease.heartbeatAtEpochMillis)
             val current = leases[lease.runId] ?: return false
             if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
                 current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
