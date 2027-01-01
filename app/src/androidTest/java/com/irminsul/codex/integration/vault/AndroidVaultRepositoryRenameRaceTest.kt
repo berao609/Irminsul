@@ -81,9 +81,18 @@ class AndroidVaultRepositoryRenameRaceTest {
             ORIGINAL_CONTENT.size.toLong(), 1L, true)
         val key = "rename-receipt-${System.currentTimeMillis()}"
         val resource = resourceIdentity(tree)
+        val expected = VaultContentRevision.from(ORIGINAL_CONTENT)
+        AndroidVaultWriteRecoveryJournal(context).writeOperationReceipt(
+            VaultMutationReceipt(
+                key, tree.toString(), TARGET_ID, expected,
+                VaultContentRevision.from(REQUESTED_NAME.toByteArray(Charsets.UTF_8)),
+                "PREPARED", resource, "RENAME", "root", REQUESTED_NAME,
+                sourceName = ORIGINAL_NAME
+            )
+        )
 
         val first = repository.renameMarkdownIdempotently(
-            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
+            file, expected, REQUESTED_NAME, key, resource
         )
         val second = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
             .renameMarkdownIdempotently(
@@ -110,9 +119,19 @@ class AndroidVaultRepositoryRenameRaceTest {
             ORIGINAL_CONTENT.size.toLong(), 1L, true)
         val key = "delete-receipt-${System.currentTimeMillis()}"
         val resource = resourceIdentity(tree)
+        val expected = VaultContentRevision.from(ORIGINAL_CONTENT)
+        val deleteIdentity = VaultContentRevision.from(
+            ("delete\\u0000" + TARGET_ID).toByteArray(Charsets.UTF_8)
+        )
+        AndroidVaultWriteRecoveryJournal(context).writeOperationReceipt(
+            VaultMutationReceipt(
+                key, tree.toString(), TARGET_ID, expected, deleteIdentity,
+                "PREPARED", resource, "DELETE", "root"
+            )
+        )
 
         val first = repository.deleteMarkdownIdempotently(
-            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
+            file, expected, key, resource
         )
         val second = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
             .deleteMarkdownIdempotently(
