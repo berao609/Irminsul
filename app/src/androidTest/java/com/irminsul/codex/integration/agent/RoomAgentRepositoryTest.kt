@@ -608,6 +608,9 @@ class RoomAgentRepositoryTest {
                 sequence = sequence,
                 toolCallId = "large-call-$sequence",
                 idempotencyKey = "$runId:$sequence:large-call-$sequence",
+                status = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
+                    AgentExecutionStepStatus.PREPARED
+                else AgentExecutionStepStatus.SUCCEEDED,
                 retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             ))
         }
@@ -658,8 +661,11 @@ class RoomAgentRepositoryTest {
                 toolCallId = "reclaim-call-$sequence",
                 idempotencyKey = "$runId:$sequence:reclaim-call-$sequence",
                 status = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
-                    AgentExecutionStepStatus.OUTCOME_UNKNOWN
-                else AgentExecutionStepStatus.SUCCEEDED
+                    AgentExecutionStepStatus.EXECUTING
+                else AgentExecutionStepStatus.SUCCEEDED,
+                retrySafety = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
+                    AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+                else AgentExecutionRetrySafety.NEVER
             ))
         }
         repository.updateRun(running.copy(
@@ -676,6 +682,11 @@ class RoomAgentRepositoryTest {
         )
 
         assertNotNull("Recovery must scan beyond the first page before refusing a lease.", lease)
+        repository.recoverInterruptedStepsOwned(runId, requireNotNull(lease), 500)
+        assertEquals(
+            AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            repository.getStep("reclaim-step-${AgentExecutionJournal.MAX_PAGE_SIZE}")!!.status
+        )
     }
 
     private fun executionStep() = AgentExecutionStep(
