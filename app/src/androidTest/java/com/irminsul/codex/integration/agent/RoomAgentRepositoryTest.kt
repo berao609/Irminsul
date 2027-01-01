@@ -853,7 +853,7 @@ class RoomAgentRepositoryTest {
             "UPDATE agent_effect_reconciliation_receipts SET credentialGenerationReference = ? WHERE observationId = ?",
             arrayOf(receipt.credentialGenerationReference, receipt.observationId)
         )
-        repository.updateStepOwned(confirmed, lease, 404)
+        repository.updateStepOwned(confirmed, renewedLease, 404)
         assertEquals(AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS, repository.getStep(prepared.id)!!.status)
         assertEquals("test.provider.adapter", repository.getStep(prepared.id)!!.effectAdapterId)
     }
