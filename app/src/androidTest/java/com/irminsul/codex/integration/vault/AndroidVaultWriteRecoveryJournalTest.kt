@@ -175,7 +175,7 @@ class AndroidVaultWriteRecoveryJournalTest {
 
         val renamePrepared = VaultMutationReceipt(
             baseKey + "-rename", tree, "source-document",
-            revision, revision, "PREPARED", "b".repeat(64),
+            revision, sha256("renamed.md"), "PREPARED", "b".repeat(64),
             "RENAME", "parent-document", "renamed.md", sourceName = "source.md"
         )
         journal.writeOperationReceipt(renamePrepared)
