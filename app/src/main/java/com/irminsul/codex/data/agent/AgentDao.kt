@@ -241,6 +241,18 @@ interface AgentDao {
     suspend fun listExecutionSteps(runId: String, limit: Int): List<AgentExecutionStepRecord>
 
     @Query("""
+        SELECT * FROM agent_execution_steps
+        WHERE runId = :runId AND sequence > :afterSequence
+        ORDER BY sequence ASC
+        LIMIT :limit
+    """)
+    suspend fun listExecutionStepsAfter(
+        runId: String,
+        afterSequence: Int,
+        limit: Int
+    ): List<AgentExecutionStepRecord>
+
+    @Query("""
         INSERT OR IGNORE INTO agent_run_ownership
             (runId, ownerTokenHash, fencingGeneration, leaseExpiresAtEpochMillis, heartbeatAtEpochMillis)
         VALUES (:runId, NULL, 0, 0, 0)
