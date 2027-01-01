@@ -631,7 +631,7 @@ class AssistantConversationServiceImpl(
                                 )
                             } finally {
                                 leaseToRelease.let { finalLease ->
-                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(now))
+                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(finalLease.heartbeatAtEpochMillis))
                                 }
                             }
                         } else {
@@ -665,7 +665,7 @@ class AssistantConversationServiceImpl(
                         )
                     } finally {
                         leaseToRelease.let { finalLease ->
-                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(now))
+                                    ownership!!.releaseRunOwnership(finalLease, clock.millis().coerceAtLeast(finalLease.heartbeatAtEpochMillis))
                                 }
                     }
                 } else {
@@ -760,7 +760,7 @@ class AssistantConversationServiceImpl(
                             ownership.releaseTerminalRunOwnership(candidate.id, finalizationNow)
                         }
                     } finally {
-                        ownership.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(now))
+                        ownership.releaseRunOwnership(leaseToRelease, clock.millis().coerceAtLeast(leaseToRelease.heartbeatAtEpochMillis))
                     }
                 }
         }
