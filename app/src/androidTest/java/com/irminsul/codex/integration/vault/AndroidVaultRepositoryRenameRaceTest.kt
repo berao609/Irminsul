@@ -31,13 +31,14 @@ import org.junit.runner.RunWith
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun renameRaceRollsBackAndVerifiesTheOriginalFilename() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -78,7 +79,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun vaultDisconnectWaitsForInFlightRenameBeforeClearingSelection() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             createDuplicateOnRename = false
             blockRenameCall = true
@@ -113,7 +114,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun durableRenameReceiptSurvivesRetryWithoutDispatchingRenameTwice() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply { createDuplicateOnRename = false }
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -151,7 +152,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun durableDeleteReceiptDoesNotDispatchDeleteTwice() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -190,7 +191,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun renameDispatchingReceiptSurvivesProcessRecreationWithoutProviderReplay() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply { createDuplicateOnRename = false }
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -225,7 +226,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun deleteDispatchingReceiptSurvivesProcessRecreationWithoutProviderReplay() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -261,7 +262,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun renameResponseLossAfterProviderMutationRemainsUnknownAndIsNeverReplayed() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             createDuplicateOnRename = false
             failRenameResponseAfterMutation = true
@@ -297,7 +298,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun deleteResponseLossAfterProviderMutationRemainsUnknownAndIsNeverReplayed() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             failDeleteResponseAfterMutation = true
         }
@@ -332,7 +333,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun acknowledgedRenameCanBeVerifiedAfterReadbackFailureWithoutReplay() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             createDuplicateOnRename = false
             failNextDocumentQueryAfterRename = true
@@ -364,7 +365,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun acknowledgedDeleteCanBeVerifiedAfterReadbackFailureWithoutReplay() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             failNextChildrenQueryAfterDelete = true
         }
@@ -395,7 +396,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun durableDeleteRejectsFalsePositiveProviderAcknowledgement() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             acknowledgeDeleteWithoutRemoving = true
         }
@@ -422,7 +423,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun revokedWritePermissionImmediatelyBeforeRenamePreventsProviderMutation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -454,7 +455,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun externalEditAfterRenamePreflightButBeforeDispatchBlocksRename() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val external = "# External edit after rename preflight.\n".toByteArray(Charsets.UTF_8)
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             externalBytesOnSecondRead = external
@@ -489,7 +490,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun providerContentChangeDuringRenameIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val external = "# Provider changed content during rename.\\n".toByteArray(Charsets.UTF_8)
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             createDuplicateOnRename = false
@@ -527,7 +528,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun revokedWritePermissionAfterMovePreflightPreventsProviderMutation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             directories["destination-id"] = "destination"
         }
@@ -561,7 +562,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun externalEditAfterMovePreflightButBeforeDispatchBlocksMove() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val original = ORIGINAL_CONTENT
         val external = "# External edit after move preflight.\n".toByteArray(Charsets.UTF_8)
         val provider = RenameDuplicateAppearingProvider(tree).apply {
@@ -597,7 +598,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun renameRollbackDoesNotClaimRestorationWhenProviderChangesContent() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val external = "# Provider changed content during rollback.\n".toByteArray(Charsets.UTF_8)
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             contentBytesOnFourthRead = external
@@ -634,7 +635,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun providerMoveIsAcceptedWhenBothFolderPostconditionsAreVerified() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             directories["destination-id"] = "destination"
             completeMoveOnCall = true
@@ -666,7 +667,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun providerMoveAcknowledgementWithoutDestinationPlacementIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             directories["destination-id"] = "destination"
         }
@@ -700,7 +701,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun providerDeleteIsAcceptedWhenDocumentIsAbsentAfterAcknowledgement() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree)
         provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
         val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
@@ -732,7 +733,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun deleteDoesNotTrustMissingDocumentUriWhenParentStillListsTheNote() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             acknowledgeDeleteWithoutRemoving = true
             hideDocumentMetadataAfterDeleteAcknowledgement = true
@@ -772,7 +773,7 @@ class AndroidVaultRepositoryRenameRaceTest {
     @Test
     fun providerDeleteAcknowledgementWithoutRemovalIsNotReportedAsSuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val tree = Uri.parse("content://$AUTHORITY/tree/root-${UUID.randomUUID()}")
         val provider = RenameDuplicateAppearingProvider(tree).apply {
             acknowledgeDeleteWithoutRemoving = true
         }
@@ -811,6 +812,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         private val treeUri: Uri
     ) : ContentProvider() {
         val children = linkedMapOf(TARGET_ID to ORIGINAL_NAME)
+        private val rootId = DocumentsContract.getTreeDocumentId(treeUri)
         val directories = linkedMapOf<String, String>()
         var renameCount = 0
             private set
@@ -856,7 +858,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                     throw IllegalStateException("Simulated parent readback failure.")
                 }
                 val parentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
-                if (parentId == "root") {
+                if (parentId == rootId) {
                     children.forEach { (id, name) ->
                         if (!movedToDestination || id != TARGET_ID) cursor.addRow(row(id, name))
                     }
@@ -875,7 +877,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 throw IllegalStateException("Simulated document readback failure.")
             }
             when (id) {
-                "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
+                rootId -> cursor.addRow(row(rootId, "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
                 else -> {
                     if (hideDocumentMetadataAfterDeleteAcknowledgement && deleteAcknowledged && id == TARGET_ID) {
