@@ -246,6 +246,37 @@ class AndroidVaultWriteRecoveryJournalTest {
     }
 
     @Test
+    fun renameReceiptRejectsReplacementRevisionThatDoesNotMatchTargetName() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val journal = AndroidVaultWriteRecoveryJournal(context)
+        val key = "rename-revision-" + System.currentTimeMillis()
+        val receipt = VaultMutationReceipt(
+            key,
+            "content://test.provider/tree/rename-revision",
+            "source-document",
+            "a".repeat(64),
+            "b".repeat(64),
+            "PREPARED",
+            "c".repeat(64),
+            "RENAME",
+            "parent-document",
+            "renamed.md",
+            sourceName = "source.md"
+        )
+
+        try {
+            journal.writeOperationReceipt(receipt)
+            fail("A rename receipt must bind its replacement revision to the exact target filename.")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals(
+                "A rename receipt replacement revision must match the exact target filename.",
+                expected.message
+            )
+        }
+        assertNull(journal.readOperationReceipt(key))
+    }
+
+    @Test
     fun operationReceiptRejectsOversizedIdentityMetadataBeforeWriting() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val journal = AndroidVaultWriteRecoveryJournal(context)
