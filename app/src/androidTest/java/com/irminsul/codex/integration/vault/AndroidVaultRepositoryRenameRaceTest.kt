@@ -314,9 +314,9 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
         assertTrue(
             (reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-                .receiptPayloadJson.contains("\\"operationType\\":\\"RENAME\\"")
+                .receiptPayloadJson.contains("\"operationType\":\"RENAME\"")
         )
-        assertTrue(reconciliation.receiptPayloadJson.contains("\\"targetName\\":\\"$REQUESTED_NAME\\""))
+        assertTrue(reconciliation.receiptPayloadJson.contains("\"targetName\":\"$REQUESTED_NAME\""))
         assertEquals(1, provider.renameCount)
         assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
     }
@@ -347,9 +347,9 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
         assertTrue(
             (reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-                .receiptPayloadJson.contains("\\"operationType\\":\\"DELETE\\"")
+                .receiptPayloadJson.contains("\"operationType\":\"DELETE\"")
         )
-        assertTrue(reconciliation.receiptPayloadJson.contains("\\"parentDocumentId\\":\\"root\\""))
+        assertTrue(reconciliation.receiptPayloadJson.contains("\"parentDocumentId\":\"root\""))
         assertEquals(1, provider.deleteCount)
         assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
     }
