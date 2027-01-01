@@ -1153,7 +1153,8 @@ class AndroidVaultRepository(
                         prior.documentId != file.documentId || prior.expectedRevision != expectedRevision ||
                         prior.replacementRevision != replacementRevision ||
                         prior.resourceIdentitySha256 != resourceIdentitySha256 ||
-                        prior.parentDocumentId != parentId || prior.targetName != safeName
+                        prior.parentDocumentId != parentId || prior.targetName != safeName ||
+                        prior.sourceName != file.displayName
                     ) return@withContext VaultMutationResult.Conflict
                     when (prior.state) {
                         "VERIFIED" -> {
@@ -1405,8 +1406,9 @@ class AndroidVaultRepository(
                 val current = try { readDocumentBytes(sourceUri) } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) { return@withContext markDeleteUnknown(idempotencyKey) }
-                if (!isMarkdown(metadata.name) || !metadata.writable ||
-                    VaultContentRevision.from(current) != expectedRevision
+                if (!isMarkdown(metadata.name) || metadata.name != file.displayName || !metadata.writable ||
+                    VaultContentRevision.from(current) != expectedRevision ||
+                    queryChildren(tree, parentId).none { it.id == file.documentId && it.name == metadata.name }
                 ) return@withContext markDeleteFailed(idempotencyKey)
                 requireCurrentWritePermission(tree)
                 val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
@@ -1469,9 +1471,8 @@ class AndroidVaultRepository(
     }
 
     private suspend fun markDeleteUnknown(idempotencyKey: String): VaultMutationResult {
-        val receipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
-            ?: return VaultMutationResult.OutcomeUnknown
-        if (receipt.state == "PREPARED") writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "FAILED"))
+        // The dispatch boundary has not been crossed. Keep PREPARED so a later
+        // retry can re-read the provider safely instead of terminalizing a transient read failure.
         return VaultMutationResult.OutcomeUnknown
     }
 
