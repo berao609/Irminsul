@@ -16,14 +16,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultFile
 import com.irminsul.codex.domain.vault.VaultNote
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class AndroidVaultRepositoryRenameRaceTest {
@@ -66,6 +73,41 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(2, provider.renameCount)
         assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
         assertEquals(REQUESTED_NAME.uppercase(), provider.children[COMPETING_ID])
+    }
+
+    @Test
+    fun vaultDisconnectWaitsForInFlightRenameBeforeClearingSelection() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            createDuplicateOnRename = false
+            blockRenameCall = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        val preferences = context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+        preferences.edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+
+        val rename = async(Dispatchers.IO) {
+            repository.renameMarkdown(file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME)
+        }
+        assertTrue(withContext(Dispatchers.IO) {
+            provider.renameEntered.await(5, TimeUnit.SECONDS)
+        })
+        val disconnect = async(Dispatchers.IO) { repository.clearVault() }
+        try {
+            delay(100)
+            assertEquals(tree.toString(), preferences.getString("selected_vault_tree_uri", null))
+        } finally {
+            provider.allowRenameCall.countDown()
+        }
+        rename.await()
+        disconnect.await()
+        assertNull(preferences.getString("selected_vault_tree_uri", null))
+        assertEquals(1, provider.renameCount)
     }
 
     @Test
@@ -794,6 +836,9 @@ class AndroidVaultRepositoryRenameRaceTest {
         var contentBytesOnThirdRead: ByteArray? = null
         var contentBytesOnFourthRead: ByteArray? = null
         var createDuplicateOnRename: Boolean = true
+        var blockRenameCall: Boolean = false
+        val renameEntered = CountDownLatch(1)
+        val allowRenameCall = CountDownLatch(1)
 
         override fun onCreate() = true
 
@@ -876,6 +921,12 @@ class AndroidVaultRepositoryRenameRaceTest {
             val id = DocumentsContract.getDocumentId(source)
             val requested = extras.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 ?: throw IllegalArgumentException("Missing requested display name.")
+            if (blockRenameCall) {
+                renameEntered.countDown()
+                if (!allowRenameCall.await(5, TimeUnit.SECONDS)) {
+                    throw IllegalStateException("Timed out waiting for the mutation race test.")
+                }
+            }
             renameCount++
             children[id] = requested
             if (renameCount == 1 && createDuplicateOnRename) {
