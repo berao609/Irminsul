@@ -85,6 +85,54 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun deletingAgentPreservesRunsWithInterruptedOrLeaseExpiredCheckpoints() = runBlocking {
+        val agent = agent()
+        repository.createAgent(agent)
+        val statuses = listOf(
+            AgentExecutionStepStatus.INTERRUPTED,
+            AgentExecutionStepStatus.LEASE_EXPIRED
+        )
+        statuses.forEachIndexed { index, status ->
+            val runId = "run-unresolved-$index"
+            repository.createRun(
+                AgentRun(
+                    id = runId,
+                    agentId = agent.id,
+                    prompt = "Preserve unresolved execution evidence.",
+                    status = if (status == AgentExecutionStepStatus.LEASE_EXPIRED) {
+                        AgentRunStatus.LEASE_EXPIRED
+                    } else {
+                        AgentRunStatus.INTERRUPTED
+                    },
+                    result = "Unresolved execution evidence must remain available.",
+                    createdAtEpochMillis = 300L + index,
+                    startedAtEpochMillis = 301L + index,
+                    finishedAtEpochMillis = 302L + index
+                )
+            )
+            repository.createStep(
+                executionStep().copy(
+                    id = "step-unresolved-$index",
+                    runId = runId,
+                    idempotencyKey = "$runId:0:call-$index",
+                    status = status,
+                    updatedAtEpochMillis = 303L + index,
+                    failureReason = "External outcome requires reconciliation."
+                )
+            )
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.deleteAgent(agent.id) }
+        }
+
+        assertNotNull(repository.getAgent(agent.id))
+        assertEquals(2, repository.listRuns(agent.id).size)
+        assertEquals(1, repository.listSteps("run-unresolved-0").size)
+        assertEquals(1, repository.listSteps("run-unresolved-1").size)
+    }
+
+    @Test
     fun orphanQueuedRunCanOnlyBeInterruptedThroughFencedOwnership() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
