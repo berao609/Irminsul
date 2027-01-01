@@ -80,7 +80,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
             ORIGINAL_CONTENT.size.toLong(), 1L, true)
         val key = "rename-receipt-${System.currentTimeMillis()}"
-        val resource = "d".repeat(64)
+        val resource = resourceIdentity(tree)
 
         val first = repository.renameMarkdownIdempotently(
             file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
@@ -108,7 +108,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
             ORIGINAL_CONTENT.size.toLong(), 1L, true)
         val key = "delete-receipt-${System.currentTimeMillis()}"
-        val resource = "e".repeat(64)
+        val resource = resourceIdentity(tree)
 
         val first = repository.deleteMarkdownIdempotently(
             file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resource
@@ -139,7 +139,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
             ORIGINAL_CONTENT.size.toLong(), 1L, true)
         val key = "rename-unknown-${System.currentTimeMillis()}"
-        val resource = "f".repeat(64)
+        val resource = resourceIdentity(tree)
 
         val first = repository.renameMarkdownIdempotently(
             file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resource
@@ -203,7 +203,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             file,
             VaultContentRevision.from(ORIGINAL_CONTENT),
             "delete-false-ack-${System.currentTimeMillis()}",
-            "2".repeat(64)
+            resourceIdentity(tree)
         )
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Conflict, result)
@@ -592,6 +592,12 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertEquals(1, provider.deleteCount)
         assertEquals(ORIGINAL_NAME, provider.children[TARGET_ID])
     }
+
+    private fun resourceIdentity(tree: Uri): String =
+        VaultContentRevision.from(
+            ("vault-resource-v1\\u0000" + tree.toString() + "\\u0000" + TARGET_ID)
+                .toByteArray(Charsets.UTF_8)
+        )
 
     private class RenameDuplicateAppearingProvider(
         private val treeUri: Uri
