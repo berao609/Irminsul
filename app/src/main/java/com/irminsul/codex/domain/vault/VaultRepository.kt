@@ -224,6 +224,7 @@ sealed interface VaultCreateResult {
 sealed interface VaultMutationResult {
     data class Completed(val file: VaultFile? = null) : VaultMutationResult
     data object Conflict : VaultMutationResult
+    data object ProviderConflict : VaultMutationResult
     data object OutcomeUnknown : VaultMutationResult
     data object Unsupported : VaultMutationResult
 }
