@@ -1290,8 +1290,6 @@ class AndroidVaultRepository(
                 val parentPath = file.relativePath.substringBeforeLast('/', "")
                 val parentUri = resolveDirectory(tree, parentPath)
                 val parentId = DocumentsContract.getDocumentId(parentUri)
-                val metadata = queryMetadata(sourceUri)
-                    ?: return@withContext VaultMutationResult.Conflict
                 val replacementRevision = VaultContentRevision.from(
                     ("delete\u0000" + file.documentId).toByteArray(StandardCharsets.UTF_8)
                 )
@@ -1335,6 +1333,8 @@ class AndroidVaultRepository(
                         )
                     )
                 }
+                val metadata = queryMetadata(sourceUri)
+                    ?: return@withContext markDeleteFailed(idempotencyKey)
 
                 val current = try { readDocumentBytes(sourceUri) } catch (cancelled: CancellationException) {
                     throw cancelled
