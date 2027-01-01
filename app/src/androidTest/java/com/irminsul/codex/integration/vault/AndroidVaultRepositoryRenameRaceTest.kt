@@ -193,6 +193,65 @@ class AndroidVaultRepositoryRenameRaceTest {
     }
 
     @Test
+    fun acknowledgedRenameCanBeVerifiedAfterReadbackFailureWithoutReplay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            createDuplicateOnRename = false
+            failNextDocumentQueryAfterRename = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "rename-ack-${System.currentTimeMillis()}"
+
+        val first = repository.renameMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resourceIdentity(tree)
+        )
+        val second = repository.renameMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), REQUESTED_NAME, key, resourceIdentity(tree)
+        )
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
+        assertTrue(second is com.irminsul.codex.domain.vault.VaultMutationResult.Completed)
+        assertEquals(1, provider.renameCount)
+        assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
+    }
+
+    @Test
+    fun acknowledgedDeleteCanBeVerifiedAfterReadbackFailureWithoutReplay() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tree = Uri.parse("content://$AUTHORITY/tree/root")
+        val provider = RenameDuplicateAppearingProvider(tree).apply {
+            failNextChildrenQueryAfterDelete = true
+        }
+        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        val resolver = MockContentResolver(context).apply { addProvider(AUTHORITY, provider) }
+        context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)
+            .edit().putString("selected_vault_tree_uri", tree.toString()).commit()
+        val repository = AndroidVaultRepository(context, resolver, permissionChecker = { _, _ -> true })
+        val file = VaultFile(TARGET_ID, ORIGINAL_NAME, ORIGINAL_NAME,
+            ORIGINAL_CONTENT.size.toLong(), 1L, true)
+        val key = "delete-ack-${System.currentTimeMillis()}"
+
+        val first = repository.deleteMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resourceIdentity(tree)
+        )
+        val second = repository.deleteMarkdownIdempotently(
+            file, VaultContentRevision.from(ORIGINAL_CONTENT), key, resourceIdentity(tree)
+        )
+
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
+        assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.Completed(), second)
+        assertEquals(1, provider.deleteCount)
+        assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
+    }
+
+    @Test
     fun durableDeleteRejectsFalsePositiveProviderAcknowledgement() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tree = Uri.parse("content://$AUTHORITY/tree/root")
@@ -624,6 +683,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         var hideDocumentMetadataAfterDeleteAcknowledgement: Boolean = false
         var failRenameResponseAfterMutation: Boolean = false
         var failDeleteResponseAfterMutation: Boolean = false
+        var failNextDocumentQueryAfterRename: Boolean = false
+        var failNextChildrenQueryAfterDelete: Boolean = false
+        private var failNextDocumentQuery = false
+        private var failNextChildrenQuery = false
         private var deleteAcknowledged = false
         var readCount = 0
             private set
@@ -644,6 +707,10 @@ class AndroidVaultRepositoryRenameRaceTest {
         ): Cursor {
             val cursor = MatrixCursor(DOCUMENT_COLUMNS)
             if (uri.pathSegments.lastOrNull() == "children") {
+                if (failNextChildrenQuery) {
+                    failNextChildrenQuery = false
+                    throw IllegalStateException("Simulated parent readback failure.")
+                }
                 val parentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
                 if (parentId == "root") {
                     children.forEach { (id, name) ->
@@ -659,6 +726,10 @@ class AndroidVaultRepositoryRenameRaceTest {
                 return cursor
             }
             val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            if (failNextDocumentQuery && id == TARGET_ID) {
+                failNextDocumentQuery = false
+                throw IllegalStateException("Simulated document readback failure.")
+            }
             when (id) {
                 "root" -> cursor.addRow(row("root", "Vault", DocumentsContract.Document.MIME_TYPE_DIR,
                     DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE))
@@ -687,6 +758,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 } else if (hideDocumentMetadataAfterDeleteAcknowledgement) {
                     deleteAcknowledged = true
                 }
+                if (failNextChildrenQueryAfterDelete) failNextChildrenQuery = true
                 if (failDeleteResponseAfterMutation) {
                     throw IllegalStateException("Simulated lost delete response after provider mutation.")
                 }
@@ -712,6 +784,7 @@ class AndroidVaultRepositoryRenameRaceTest {
                 // the repository's preflight query but before post-rename verification.
                 children[COMPETING_ID] = requested.uppercase()
             }
+            if (failNextDocumentQueryAfterRename) failNextDocumentQuery = true
             if (failRenameResponseAfterMutation) {
                 throw IllegalStateException("Simulated lost rename response after provider mutation.")
             }
