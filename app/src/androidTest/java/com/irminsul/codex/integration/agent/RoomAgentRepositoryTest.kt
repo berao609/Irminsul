@@ -607,7 +607,8 @@ class RoomAgentRepositoryTest {
                 runId = runId,
                 sequence = sequence,
                 toolCallId = "large-call-$sequence",
-                idempotencyKey = "$runId:$sequence:large-call-$sequence"
+                idempotencyKey = "$runId:$sequence:large-call-$sequence",
+                retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
             ))
         }
         repository.updateRun(running.copy(
