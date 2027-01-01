@@ -170,7 +170,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val key = "delete-dispatching-${System.currentTimeMillis()}"
         val expected = VaultContentRevision.from(ORIGINAL_CONTENT)
         val deleteIdentity = VaultContentRevision.from(
-            ("delete\\u0000" + TARGET_ID).toByteArray(Charsets.UTF_8)
+            ("delete\u0000" + TARGET_ID).toByteArray(Charsets.UTF_8)
         )
         val receipt = VaultMutationReceipt(
             key, tree.toString(), TARGET_ID, expected, deleteIdentity,
