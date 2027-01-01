@@ -3,6 +3,7 @@ package com.irminsul.codex.integration.vault
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.irminsul.codex.domain.vault.VaultContentRevision
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
