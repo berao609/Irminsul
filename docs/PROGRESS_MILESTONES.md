@@ -4254,3 +4254,11 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added an Android concurrency regression that blocks the provider rename call, starts disconnection concurrently, verifies the selected tree remains active while the mutation owns the lock, then releases the provider and verifies disconnection completes afterward.
 - Commits: `2dbcd7b95c19bcc8e61bef1fed9f2361a8d78dd2`, `da710513d8b11b5b5fa53c49f5925a310ddfaa03`.
 - Exact-head CI is pending. Physical SAF and cloud-provider acceptance remain open.
+
+
+### Cancelled-run lease continuity and final regression updates — 2027-01-01
+
+- Extended the cancelled-run recovery state through the complete ownership lifecycle: claim, heartbeat renewal, encrypted reconciliation receipt insertion, and owner-fenced checkpoint update. The Room renewal SQL now accepts `CANCELLED` only while the run remains under its exact lease/fencing generation.
+- Updated the Room integration regression to renew the cancelled run's lease before persisting and applying the reconciliation receipt. Updated coordinator test time evidence to remain monotonic.
+- Commits: `292cf7e734fcf7ca89032aa260b3d24d9340a732`, `b5042e99047b6c13812ac5c711ed16a477b2f5d4`, `ee9100beea7ea7b011c71ba49fbbfe2f367a302b`.
+- Latest PR head: `ee9100beea7ea7b011c71ba49fbbfe2f367a302b`. Exact-head workflows are pending; no pass is claimed.
