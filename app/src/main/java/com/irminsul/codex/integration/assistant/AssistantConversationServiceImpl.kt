@@ -740,7 +740,7 @@ class AssistantConversationServiceImpl(
                     var leaseToRelease: AgentRunLease = lease
                     try {
                         leaseToRelease = journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
-                        val finalizationNow = clock.millis().coerceAtLeast(now)
+                        val finalizationNow = maxOf(clock.millis(), now, leaseToRelease.heartbeatAtEpochMillis)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseRunIds) AgentRunStatus.LEASE_EXPIRED
