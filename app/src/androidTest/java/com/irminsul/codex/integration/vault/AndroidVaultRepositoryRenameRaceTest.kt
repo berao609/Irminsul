@@ -595,7 +595,7 @@ class AndroidVaultRepositoryRenameRaceTest {
 
     private fun resourceIdentity(tree: Uri): String =
         VaultContentRevision.from(
-            ("vault-resource-v1\\u0000" + tree.toString() + "\\u0000" + TARGET_ID)
+            ("vault-resource-v1\u0000" + tree.toString() + "\u0000" + TARGET_ID)
                 .toByteArray(Charsets.UTF_8)
         )
 
