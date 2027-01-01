@@ -117,7 +117,6 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
     suspend fun writeOperationReceipt(record: VaultMutationReceipt) = withContext(Dispatchers.IO) {
         synchronized(LOCK) {
             requireWritableRoot()
-            validateOperationReceipt(record)
             val previous = readOperationReceiptLocked(record.idempotencyKey)
             if (previous != null) {
                 check(previous.treeUri == record.treeUri &&
@@ -138,6 +137,7 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
                 }
                 if (previous == record) return@synchronized
             }
+            validateOperationReceipt(record)
             val payload = JSONObject().put("version", VERSION).put("treeUri", record.treeUri)
                 .put("documentId", record.documentId).put("expectedRevision", record.expectedRevision)
                 .put("replacementRevision", record.replacementRevision).put("state", record.state)
