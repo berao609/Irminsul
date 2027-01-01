@@ -290,6 +290,17 @@ class RoomAgentRepository(
         }
 
 
+    private fun AgentExecutionStep.requiresRecovery(): Boolean = when (status) {
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING -> true
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
+        com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ->
+            retrySafety == com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+        else -> false
+    }
+
     private suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
         var afterSequence = Int.MIN_VALUE
         while (true) {
@@ -300,20 +311,7 @@ class RoomAgentRepository(
             )
             if (page.isEmpty()) return false
             val steps = page.map(cipher::decryptExecutionStep)
-            if (steps.any {
-                    it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
-                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ||
-                        (
-                            it.retrySafety == com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
-                                it.status in setOf(
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
-                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING
-                                )
-                            )
-                }
-            ) return true
+            if (steps.any { it.requiresRecovery() }) return true
             afterSequence = steps.last().sequence
         }
     }
