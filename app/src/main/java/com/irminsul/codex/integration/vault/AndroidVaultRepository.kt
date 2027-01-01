@@ -1186,7 +1186,7 @@ class AndroidVaultRepository(
                         VaultMutationReceipt(
                             idempotencyKey, tree.toString(), file.documentId, expectedRevision,
                             replacementRevision, "PREPARED", resourceIdentitySha256,
-                            "RENAME", parentId, safeName
+                            "RENAME", parentId, safeName, sourceName = file.displayName
                         )
                     )
                 }
@@ -1228,7 +1228,20 @@ class AndroidVaultRepository(
                     removeOfflineCopyBestEffort(tree.toString(), file)
                     indexCache.clear(tree.toString())
                 } else if (result == VaultMutationResult.Conflict) {
-                    writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "CONFLICT"))
+                    val targetCollision = try {
+                        queryChildren(tree, parentId).count {
+                            it.name.equals(safeName, ignoreCase = true)
+                        } > 1
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (targetCollision && rollbackRenameCollision(tree, acknowledged)) {
+                        writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "FAILED"))
+                    } else {
+                        writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "CONFLICT"))
+                    }
                 }
                 result
             }
@@ -1254,9 +1267,13 @@ class AndroidVaultRepository(
         val entries = try { queryChildren(tree, requireNotNull(receipt.parentDocumentId)) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { return VaultMutationResult.OutcomeUnknown }
+        val matchingTargetNames = entries.filter {
+            it.name.equals(receipt.targetName, ignoreCase = true)
+        }
         if (!isMarkdown(metadata.name) || metadata.name != receipt.targetName ||
             VaultContentRevision.from(bytes) != receipt.expectedRevision ||
             entries.none { it.id == resultId && it.name == receipt.targetName } ||
+            matchingTargetNames.size != 1 ||
             (resultId != receipt.documentId && entries.any { it.id == receipt.documentId })
         ) return VaultMutationResult.Conflict
         return VaultMutationResult.Completed(
@@ -1264,6 +1281,40 @@ class AndroidVaultRepository(
                 if (parentPath.isEmpty()) metadata.name else "$parentPath/${metadata.name}",
                 metadata.size, metadata.modified, metadata.writable)
         )
+    }
+
+    private suspend fun rollbackRenameCollision(
+        tree: Uri,
+        receipt: VaultMutationReceipt
+    ): Boolean {
+        val resultId = receipt.resultDocumentId ?: return false
+        val originalName = receipt.sourceName ?: return false
+        val resultUri = DocumentsContract.buildDocumentUriUsingTree(tree, resultId)
+        val rollbackUri = try {
+            DocumentsContract.renameDocument(resolver, resultUri, originalName)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        } ?: return false
+        val rollbackId = DocumentsContract.getDocumentId(rollbackUri)
+        val metadata = try { queryMetadata(rollbackUri) } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { return false } ?: return false
+        val bytes = try { readDocumentBytes(rollbackUri) } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { return false }
+        val entries = try {
+            queryChildren(tree, requireNotNull(receipt.parentDocumentId))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
+        return metadata.name == originalName &&
+            VaultContentRevision.from(bytes) == receipt.expectedRevision &&
+            entries.count { it.name.equals(originalName, ignoreCase = true) } == 1 &&
+            entries.any { it.id == rollbackId && it.name == originalName }
     }
 
     private suspend fun markRenameConflict(idempotencyKey: String): VaultMutationResult {
