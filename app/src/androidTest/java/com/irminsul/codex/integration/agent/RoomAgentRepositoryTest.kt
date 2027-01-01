@@ -715,7 +715,12 @@ class RoomAgentRepositoryTest {
         )
 
         assertNotNull("Recovery must scan beyond the first page before refusing a lease.", lease)
-        repository.recoverInterruptedStepsOwned(runId, requireNotNull(lease), 500)
+        val recoveryRepository = RoomAgentRepository(
+            database.agentDao(),
+            cipher,
+            clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        )
+        recoveryRepository.recoverInterruptedStepsOwned(runId, requireNotNull(lease), 500)
         assertEquals(
             AgentExecutionStepStatus.OUTCOME_UNKNOWN,
             repository.getStep("reclaim-step-${AgentExecutionJournal.MAX_PAGE_SIZE}")!!.status
