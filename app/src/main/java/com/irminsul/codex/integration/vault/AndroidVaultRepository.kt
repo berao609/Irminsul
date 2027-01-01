@@ -1398,142 +1398,51 @@ class AndroidVaultRepository(
         expectedRevision: String,
         newName: String
     ): VaultFile {
-        MUTATION_MUTEX.lock()
-        try {
-            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
-        indexCache.clear(tree.toString())
-        requireSafeDocumentId(file.documentId)
         val safeName = VaultFileName.validate(newName)
-        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
-        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
-        val metadata = queryMetadata(sourceUri)
-            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
-        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be renamed.")
-        if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
-
-        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
-            throw VaultConflictException()
-        }
-        if (safeName == metadata.name) {
-            return@withContext VaultFile(
-                file.documentId, metadata.name, file.relativePath, metadata.size, metadata.modified, metadata.writable
+        val operationKey = "vault-rename:" + mutationIdentityHash(
+            tree.toString(), file.documentId, expectedRevision, safeName
+        )
+        val resourceIdentity = mutationIdentityHash("vault-resource-v1", tree.toString(), file.documentId)
+        return when (val result = renameMarkdownIdempotently(
+            file, expectedRevision, safeName, operationKey, resourceIdentity
+        )) {
+            is VaultMutationResult.Completed -> result.file
+                ?: throw VaultStorageException("The provider completed the rename but returned no verified document.")
+            VaultMutationResult.Conflict -> throw VaultConflictException(
+                "The rename conflicts with the current provider state. No further mutation was attempted."
             )
-        }
-
-        val parentPath = file.relativePath.substringBeforeLast('/', "")
-        val parentUri = resolveDirectory(tree, parentPath)
-        val parentId = DocumentsContract.getDocumentId(parentUri)
-        try {
-            VaultNameCollisionPolicy.requireUnique(
-                safeName,
-                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
-                excludingDocumentId = file.documentId
+            VaultMutationResult.OutcomeUnknown -> throw VaultStorageException(
+                "The rename may have reached the provider, but its outcome is unknown. Inspect the vault before attempting another rename."
             )
-        } catch (_: VaultNameCollisionException) {
-            throw VaultStorageException("A file with that name already exists in this folder.")
-        }
-        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
-            throw VaultConflictException()
-        }
-        requireCurrentWritePermission(tree)
-        val renamedUri = DocumentsContract.renameDocument(resolver, sourceUri, safeName)
-            ?: throw VaultStorageException("The storage provider could not rename this note.")
-        val renamed = queryMetadata(renamedUri)
-            ?: throw VaultStorageException("The note was renamed, but its new location could not be verified.")
-        if (!isMarkdown(renamed.name)) {
-            throw VaultStorageException("The provider changed the file type during rename.")
-        }
-        val newId = DocumentsContract.getDocumentId(renamedUri)
-        if (renamed.name != safeName) {
-            throw VaultStorageException(
-                "The provider did not preserve the requested filename during rename. The returned document was not treated as a successful rename."
+            VaultMutationResult.Unsupported -> throw VaultStorageException(
+                "The selected provider does not support durable rename recovery."
             )
-        }
-        // A provider may mutate content while completing a rename. Verify the exact
-        // preflight revision at the returned identity before reporting success.
-        val renamedRevision = VaultContentRevision.from(readDocumentBytes(renamedUri))
-        if (renamedRevision != expectedRevision) {
-            throw VaultStorageException(
-                "The note was renamed, but its content changed during the provider operation. The returned document was preserved; reopen it before further changes."
-            )
-        }
-        try {
-            VaultNameCollisionPolicy.requireUnique(
-                renamed.name,
-                queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
-                excludingDocumentId = newId
-            )
-        } catch (_: VaultNameCollisionException) {
-            val rollbackUri = bestEffortProviderCall {
-                DocumentsContract.renameDocument(resolver, renamedUri, metadata.name)
-            }
-            val rollbackVerified = rollbackUri?.let { uri ->
-                bestEffortProviderCall {
-                    queryMetadata(uri)?.name == metadata.name &&
-                        VaultContentRevision.from(readDocumentBytes(uri)) == expectedRevision
-                } == true
-            } == true
-            if (!rollbackVerified) {
-                throw VaultStorageException("A conflicting filename appeared during rename. The vault may contain a duplicate; inspect it before further changes.")
-            }
-            throw VaultStorageException("A conflicting filename appeared during rename. Irminsul restored and verified the original filename.")
-        }
-        val newPath = if (parentPath.isEmpty()) renamed.name else "$parentPath/${renamed.name}"
-        removeOfflineCopyBestEffort(tree.toString(), file)
-        VaultFile(newId, renamed.name, newPath, renamed.size, renamed.modified, renamed.writable)
-    }
-
-        } finally {
-            MUTATION_MUTEX.unlock()
         }
     }
 
     override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) {
-        MUTATION_MUTEX.lock()
-        try {
-            return withContext(ioDispatcher) {
         val tree = selectedTree(write = true)
-        indexCache.clear(tree.toString())
-        requireSafeDocumentId(file.documentId)
-        val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
-        recoverInterruptedWrite(tree.toString(), file.documentId, sourceUri)
-        val metadata = queryMetadata(sourceUri)
-            ?: throw VaultStorageException("This note is no longer available in the selected vault.")
-        if (!isMarkdown(metadata.name)) throw VaultStorageException("Only Markdown notes can be deleted.")
-        if (!metadata.writable) throw VaultStorageException("The storage provider reports that this note is read-only.")
-        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
-            throw VaultConflictException()
-        }
-        // Re-read immediately before deletion. Unlike update/rename/move, deletion
-        // has no post-write content that can establish which revision was removed.
-        if (VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision) {
-            throw VaultConflictException()
-        }
-        val parentPath = file.relativePath.substringBeforeLast('/', "")
-        val parentUri = resolveDirectory(tree, parentPath)
-        val parentId = DocumentsContract.getDocumentId(parentUri)
-        requireCurrentWritePermission(tree)
-        if (!DocumentsContract.deleteDocument(resolver, sourceUri)) {
-            throw VaultStorageException("The storage provider did not confirm deletion.")
-        }
-        // A provider can invalidate the old document URI while retaining the entry in
-        // its parent listing. Verify both views before removing the only offline copy.
-        val remaining = queryMetadata(sourceUri)
-        val parentEntries = queryChildren(tree, parentId)
-        if (remaining != null || parentEntries.any { it.id == file.documentId || it.name == metadata.name }) {
-            throw VaultStorageException(
-                "The storage provider acknowledged deletion, but the note is still present or its removal could not be verified in the parent folder. The deletion was not treated as successful."
+        val operationKey = "vault-delete:" + mutationIdentityHash(
+            tree.toString(), file.documentId, expectedRevision
+        )
+        val resourceIdentity = mutationIdentityHash("vault-resource-v1", tree.toString(), file.documentId)
+        when (deleteMarkdownIdempotently(file, expectedRevision, operationKey, resourceIdentity)) {
+            is VaultMutationResult.Completed -> Unit
+            VaultMutationResult.Conflict -> throw VaultConflictException(
+                "The delete conflicts with the current provider state. No further mutation was attempted."
+            )
+            VaultMutationResult.OutcomeUnknown -> throw VaultStorageException(
+                "The delete may have reached the provider, but its outcome is unknown. Do not retry it automatically; inspect the vault first."
+            )
+            VaultMutationResult.Unsupported -> throw VaultStorageException(
+                "The selected provider does not support durable delete recovery."
             )
         }
-        removeOfflineCopyBestEffort(tree.toString(), file)
-        Unit
     }
 
-        } finally {
-            MUTATION_MUTEX.unlock()
-        }
-    }
+    private fun mutationIdentityHash(vararg components: String): String =
+        VaultContentRevision.from(components.joinToString("\u0000").toByteArray(StandardCharsets.UTF_8))
 
     private suspend fun recoverInterruptedWrite(treeUri: String, documentId: String, documentUri: Uri) {
         val record = writeRecoveryJournal.read(treeUri, documentId) ?: return
