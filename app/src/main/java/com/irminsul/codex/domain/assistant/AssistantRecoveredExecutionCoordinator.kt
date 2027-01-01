@@ -62,7 +62,8 @@ class AssistantRecoveredExecutionCoordinator(
         val run = journal.getRun(step.runId)
             ?: return blocked("The original run cannot be verified; recovery was not attempted.")
         if (run.id != step.runId || run.status !in setOf(
-                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED,
+                AgentRunStatus.CANCELLED
             )) {
             return blocked("The original run identity or interrupted state could not be verified.")
         }
@@ -414,7 +415,8 @@ class AssistantRecoveredExecutionCoordinator(
         val run = journal.getRun(step.runId)
             ?: return blocked("The original run cannot be verified; reconciliation was not attempted.")
         if (run.id != step.runId || run.status !in setOf(
-                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED
+                AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.LEASE_EXPIRED,
+                AgentRunStatus.CANCELLED
             )) {
             return blocked("The original run identity or failed state could not be verified.")
         }
