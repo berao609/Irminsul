@@ -219,6 +219,9 @@ interface AgentDao {
           AND resourceIdentitySha256 IS :resourceIdentitySha256
           AND providerConfigurationFingerprintSha256 IS :providerConfigurationFingerprintSha256
           AND credentialGenerationReference IS :credentialGenerationReference
+          AND EXISTS (
+              SELECT 1 FROM agent_runs WHERE id = :runId AND status = 'RUNNING'
+          )
           AND NOT EXISTS (
               SELECT 1 FROM agent_run_ownership WHERE runId = :runId
           )
