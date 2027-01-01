@@ -4215,3 +4215,13 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added a ViewModel regression that advances the lease heartbeat during recovery and verifies terminal finalization, cleanup, and no UI error. Tightened AgentViewModel and Assistant service test fakes to reject release timestamps earlier than the lease heartbeat.
 - Commits: `dbc4d0539b65812ec5a11fa8fcf8e5dbb18facee`, `09d8c5b5a8cdbf2ffea55c70b0c44fbcefefda56`, `a258163f49560eedd30a7a862607ebf42e880bc6`, `c995380bc7de3e308febbdc1ad26b0bde99fce06`, `fb26db5bef41e04246ae13f8a13c4e5dcf39262c`, `385d2928884e07e7c6bc9b4b41b3f8cdce7d4956`, `6f7b82db476e3db0c37c459093a898ca681639ea`.
 - The broader audit of every production owner-bound write and all recovery/terminal paths remains open. Exact-head CI for the combined durable-mutation and lease changes is pending; no verification result is claimed here.
+
+
+### Cancelled-run external-effect reconciliation — 2027-01-01
+
+- Root cause: user cancellation terminalized an Assistant run as `CANCELLED` while leaving any post-dispatch `OUTCOME_UNKNOWN` checkpoint intact. The recovery coordinator rejected cancelled runs, the ownership repository refused to claim them, and Room SQL rejected reconciliation receipt/checkpoint writes for them. The external effect therefore became permanently unreconcilable despite its encrypted identity-bound receipt.
+- Added `CANCELLED` to the terminal run states eligible for a fenced lease only when a `RECOVERY_PENDING` or `OUTCOME_UNKNOWN` checkpoint exists. The atomic claim SQL, receipt insertion SQL, and owner-fenced checkpoint update SQL now accept the same state.
+- Both local-idempotent recovery and external-effect reconciliation accept a cancelled run, while retaining current capability, provider-configuration, credential-generation, approval, resource-identity, and fencing checks. No effect is replayed merely because the run was cancelled.
+- Added Room instrumentation coverage that takes a cancelled run with an unknown external effect through ownership claim, encrypted reconciliation receipt persistence, and confirmed checkpoint update. Added coordinator coverage proving a cancelled run can reconcile a confirmed external effect.
+- Commits: `c1ce2bbe672fcb5e7eb22f86c728042b6ab9ab41`, `3e50c12dec37f9be9ec155f65852c3b5e886d835`, `3c5ae1859ddf91052c9a59cd6336220549f2bd5e`, `29ef28d0848376d5e6bfbc957b21e1bfbe32c754`, `2edcd79a46f2c1af0721db7fd44d854d05503150`, `888060ed249ae52f0d2ab139be484558a0b7b72a`, `e1b5b7964e6d9ea5b5fbac6dd03133f25c4573c5`.
+- Verification: exact-head Android, Backend Service, Rust Backend, and CodeQL workflows are pending/in progress. No pass is claimed. Physical-device acceptance remains outstanding.
