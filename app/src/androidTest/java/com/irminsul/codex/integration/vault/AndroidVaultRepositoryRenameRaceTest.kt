@@ -388,7 +388,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
         val confirmed = reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess
         assertTrue(confirmed.receiptPayloadJson.contains("\"operationType\":\"DELETE\""))
-        assertTrue(confirmed.receiptPayloadJson.contains("\"parentDocumentId\":\"root\""))
+        assertTrue(confirmed.receiptPayloadJson.contains("\"parentDocumentId\":\"${DocumentsContract.getTreeDocumentId(tree)}\""))
         assertEquals(1, provider.deleteCount)
         assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
     }
