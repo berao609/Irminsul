@@ -4225,3 +4225,14 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Added Room instrumentation coverage that takes a cancelled run with an unknown external effect through ownership claim, encrypted reconciliation receipt persistence, and confirmed checkpoint update. Added coordinator coverage proving a cancelled run can reconcile a confirmed external effect.
 - Commits: `c1ce2bbe672fcb5e7eb22f86c728042b6ab9ab41`, `3e50c12dec37f9be9ec155f65852c3b5e886d835`, `3c5ae1859ddf91052c9a59cd6336220549f2bd5e`, `29ef28d0848376d5e6bfbc957b21e1bfbe32c754`, `2edcd79a46f2c1af0721db7fd44d854d05503150`, `888060ed249ae52f0d2ab139be484558a0b7b72a`, `e1b5b7964e6d9ea5b5fbac6dd03133f25c4573c5`.
 - Verification: exact-head Android, Backend Service, Rust Backend, and CodeQL workflows are pending/in progress. No pass is claimed. Physical-device acceptance remains outstanding.
+
+
+### Vault crash-boundary and error-contract qualification — 2027-01-01
+
+- Added repository-recreation tests for a persisted `PREPARED` receipt (safe to resume) and a persisted `DISPATCHING` receipt (must remain unknown and must not dispatch). Both rename and delete are covered.
+- Lost-response tests now recreate the repository before retrying. A crash after mutation but before persisted acknowledgement remains `OUTCOME_UNKNOWN`; a crash after persisted acknowledgement but before readback is reconciled through `reconcileMutation` and verified without a second provider call.
+- Separated source conflicts from provider postcondition conflicts in the Vault mutation result contract. Pre-dispatch source revision changes remain `VaultConflictException`; provider acknowledgement/postcondition failures remain `VaultStorageException`. This preserves the existing caller contract while retaining explicit unknown outcomes.
+- Rename receipt reconciliation reports a verified compensating rollback as a confirmed failure, not as a failure that occurred before dispatch. The receipt records the returned provider document identity and immutable source/target names.
+- Added cancelled-run recovery coverage to the Room integration path: cancelled runs with unknown external effects can claim a fenced lease, persist an encrypted identity-bound reconciliation receipt, and update the checkpoint under the owner fence.
+- Additional commits: `7fe9b770e7bda2304ca9651b0b971d67e4f16698`, `68d83552d581411111f159efe846848f087c1121`, `e6069a7f5bd92e0f336571984c2cdc046bdcb8ac`, `f26a8f20795222bc3774a0231f1aa64fb56ff1b5`, `f571e0976aa82666c84bee1ee58e94dbf6d30f73`, `4aca7a1ea7c313063569fb27ce85b630b2298a6c`.
+- Verification is still pending on the latest exact PR head. No local Gradle, physical-device, or real-provider acceptance is claimed.
