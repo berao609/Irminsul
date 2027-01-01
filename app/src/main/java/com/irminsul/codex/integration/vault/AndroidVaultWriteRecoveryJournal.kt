@@ -253,7 +253,13 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             return when (previous.state) {
                 "PREPARED" -> next.state in setOf("DISPATCHING", "FAILED")
                 "DISPATCHING" -> next.state in setOf("ACKNOWLEDGED", "VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
-                "ACKNOWLEDGED" -> next.state in setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN", "FAILED")
+                "ACKNOWLEDGED" -> next.state in (
+                    if (previous.operationType == "RENAME") {
+                        setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN", "FAILED")
+                    } else {
+                        setOf("VERIFIED", "CONFLICT", "OUTCOME_UNKNOWN")
+                    }
+                )
                 else -> false
             }
         }
