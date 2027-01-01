@@ -764,6 +764,12 @@ class RoomAgentRepositoryTest {
             updatedAtEpochMillis = 303
         )
         repository.updateStep(unknown)
+        val cancelledRun = repository.getRun("run-reconcile")!!.copy(
+            status = AgentRunStatus.CANCELLED,
+            result = "Cancelled while the external outcome remained unknown.",
+            finishedAtEpochMillis = 304
+        )
+        repository.updateRun(cancelledRun)
         val lease = repository.claimRunOwnership(
             "run-reconcile", "worker-token-000000000000000000000008", 400, 5_000
         )!!
