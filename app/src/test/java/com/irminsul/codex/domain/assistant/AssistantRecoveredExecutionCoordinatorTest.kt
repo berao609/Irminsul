@@ -367,6 +367,45 @@ class AssistantRecoveredExecutionCoordinatorTest {
     }
 
     @Test
+    fun cancelledRunCanReconcileAnUnknownExternalEffect() = runTest {
+        val step = recoveryStep().copy(
+            toolName = "test.external",
+            argumentsJson = """{"resource":"cancelled-external"}""",
+            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+            failureReason = "The provider response was lost during cancellation.",
+            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+            effectAdapterId = "test.external.adapter",
+            effectAdapterVersion = "test-adapter-v1"
+        )
+        val journal = FakeJournal().apply {
+            run = failedRun().copy(status = AgentRunStatus.CANCELLED)
+            steps[step.id] = step
+        }
+        val coordinator = AssistantRecoveredExecutionCoordinator(
+            journal,
+            externalReconciliationDispatcher {
+                AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                    """{"provider_receipt":"confirmed-after-cancel"}""", 1_001L
+                )
+            },
+            AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed },
+            MutableClock(1_000L)
+        ) { true }
+
+        val result = coordinator.reconcileUnknownEffect(step.id)
+
+        assertEquals(AssistantRecoveryResumeStatus.RECONCILED_SUCCESS, result.status)
+        assertEquals(
+            AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
+            journal.steps.getValue(step.id).status
+        )
+        assertEquals(
+            AgentEffectReconciliationOutcome.CONFIRMED_SUCCESS,
+            journal.getReconciliationReceipt(step.idempotencyKey)?.outcome
+        )
+    }
+
+    @Test
     fun capabilityRevokedDuringFinalAuthorizationCheckPreventsDispatch() = runTest {
         val journal = FakeJournal()
         val step = recoveryStep()
@@ -1488,7 +1527,10 @@ class AssistantRecoveredExecutionCoordinatorTest {
         override suspend fun getRun(runId: String) = run?.takeIf { it.id == runId }
         override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
         override suspend fun claimRunOwnership(runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long): AgentRunLease? {
-            if (run?.id != runId || run?.status != AgentRunStatus.FAILED) return null
+            if (run?.id != runId || run?.status !in setOf(
+                    AgentRunStatus.FAILED, AgentRunStatus.CANCELLED
+                )
+            ) return null
             if (lease?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
             generation++
             return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
