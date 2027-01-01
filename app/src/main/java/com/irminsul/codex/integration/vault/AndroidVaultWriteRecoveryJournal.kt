@@ -223,6 +223,8 @@ internal class AndroidVaultWriteRecoveryJournal(context: Context) {
             record.parentDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
         require(record.targetName == null || (record.targetName.isNotBlank() &&
             record.targetName.length <= 100))
+        require(record.sourceName == null || (record.sourceName.isNotBlank() &&
+            record.sourceName.length <= 100))
         require(record.resultDocumentId == null || (record.resultDocumentId.isNotBlank() &&
             record.resultDocumentId.length <= MAX_PROVIDER_IDENTITY_CHARS))
         if (record.operationType == "RENAME") require(
