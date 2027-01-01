@@ -312,11 +312,9 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
         assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-        assertTrue(
-            (reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-                .receiptPayloadJson.contains("\"operationType\":\"RENAME\"")
-        )
-        assertTrue(reconciliation.receiptPayloadJson.contains("\"targetName\":\"$REQUESTED_NAME\""))
+        val confirmed = reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess
+        assertTrue(confirmed.receiptPayloadJson.contains("\"operationType\":\"RENAME\""))
+        assertTrue(confirmed.receiptPayloadJson.contains("\"targetName\":\"$REQUESTED_NAME\""))
         assertEquals(1, provider.renameCount)
         assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
     }
@@ -345,11 +343,9 @@ class AndroidVaultRepositoryRenameRaceTest {
 
         assertEquals(com.irminsul.codex.domain.vault.VaultMutationResult.OutcomeUnknown, first)
         assertTrue(reconciliation is com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-        assertTrue(
-            (reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess)
-                .receiptPayloadJson.contains("\"operationType\":\"DELETE\"")
-        )
-        assertTrue(reconciliation.receiptPayloadJson.contains("\"parentDocumentId\":\"root\""))
+        val confirmed = reconciliation as com.irminsul.codex.domain.vault.VaultMutationReconciliation.ConfirmedSuccess
+        assertTrue(confirmed.receiptPayloadJson.contains("\"operationType\":\"DELETE\""))
+        assertTrue(confirmed.receiptPayloadJson.contains("\"parentDocumentId\":\"root\""))
         assertEquals(1, provider.deleteCount)
         assertEquals("VERIFIED", AndroidVaultWriteRecoveryJournal(context).readOperationReceipt(key)?.state)
     }
