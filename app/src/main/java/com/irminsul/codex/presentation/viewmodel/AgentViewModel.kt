@@ -126,7 +126,7 @@ class AgentViewModel(
                     var leaseToRelease = lease
                     try {
                         leaseToRelease = journal.recoverInterruptedStepsOwned(candidate.id, lease, now)
-                        val finalizationNow = System.currentTimeMillis().coerceAtLeast(now)
+                        val finalizationNow = maxOf(System.currentTimeMillis(), now, leaseToRelease.heartbeatAtEpochMillis)
                         if (candidate.status == AgentRunStatus.RUNNING) {
                             val terminalRun = candidate.copy(
                                 status = if (candidate.id in expiredLeaseIds) AgentRunStatus.LEASE_EXPIRED
@@ -332,7 +332,7 @@ class AgentViewModel(
                             var leaseToRelease = lease
                             try {
                                 leaseToRelease = journal.recoverInterruptedStepsOwned(latest.id, lease, finishedAt)
-                                val finalizationNow = System.currentTimeMillis().coerceAtLeast(finishedAt)
+                                val finalizationNow = maxOf(System.currentTimeMillis(), finishedAt, leaseToRelease.heartbeatAtEpochMillis)
                                 val interruptedRun = latest.copy(status = AgentRunStatus.INTERRUPTED,
                                     result = "The run was interrupted before completion. Unverified effects remain blocked.",
                                     startedAtEpochMillis = latest.startedAtEpochMillis ?: finishedAt,
