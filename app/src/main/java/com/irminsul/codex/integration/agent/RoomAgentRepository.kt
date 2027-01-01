@@ -301,8 +301,17 @@ class RoomAgentRepository(
             if (page.isEmpty()) return false
             val steps = page.map(cipher::decryptExecutionStep)
             if (steps.any {
-                    it.isRecoveryEligible ||
-                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                    it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                        it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ||
+                        (
+                            it.retrySafety == com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
+                                it.status in setOf(
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
+                                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING
+                                )
+                            )
                 }
             ) return true
             afterSequence = steps.last().sequence
