@@ -21,6 +21,7 @@ import com.irminsul.codex.domain.vault.VaultContentRevision
 import com.irminsul.codex.domain.vault.VaultWriteRecoveryPolicy
 import com.irminsul.codex.domain.vault.VaultConflictException
 import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultMutationResult
 import com.irminsul.codex.domain.vault.VaultLocation
 import com.irminsul.codex.domain.vault.VaultListing
 import com.irminsul.codex.domain.vault.VaultNote
@@ -1042,6 +1043,264 @@ class AndroidVaultRepository(
             val index = it.getColumnIndex(Document.COLUMN_FLAGS)
             if (index < 0 || it.isNull(index)) 0 else it.getInt(index)
         }
+    }
+
+    override suspend fun renameMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        newName: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultMutationResult {
+        require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
+        require(resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                val safeName = VaultFileName.validate(newName)
+                val parentPath = file.relativePath.substringBeforeLast('/', "")
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                val replacementRevision = VaultContentRevision.from(safeName.toByteArray(StandardCharsets.UTF_8))
+                val prior = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+                if (prior != null) {
+                    if (prior.operationType != "RENAME" || prior.treeUri != tree.toString() ||
+                        prior.documentId != file.documentId || prior.expectedRevision != expectedRevision ||
+                        prior.replacementRevision != replacementRevision ||
+                        prior.resourceIdentitySha256 != resourceIdentitySha256 ||
+                        prior.parentDocumentId != parentId || prior.targetName != safeName
+                    ) return@withContext VaultMutationResult.Conflict
+                    when (prior.state) {
+                        "VERIFIED" -> {
+                            val resultId = prior.resultDocumentId ?: return@withContext VaultMutationResult.OutcomeUnknown
+                            val resultUri = DocumentsContract.buildDocumentUriUsingTree(tree, resultId)
+                            val resultMetadata = queryMetadata(resultUri)
+                                ?: return@withContext VaultMutationResult.OutcomeUnknown
+                            val revision = VaultContentRevision.from(readDocumentBytes(resultUri))
+                            val entries = queryChildren(tree, parentId)
+                            if (resultMetadata.name != safeName || revision != expectedRevision ||
+                                entries.none { it.id == resultId && it.name == safeName }
+                            ) return@withContext VaultMutationResult.Conflict
+                            return@withContext VaultMutationResult.Completed(
+                                VaultFile(resultId, resultMetadata.name,
+                                    if (parentPath.isEmpty()) resultMetadata.name else "$parentPath/${resultMetadata.name}",
+                                    resultMetadata.size, resultMetadata.modified, resultMetadata.writable)
+                            )
+                        }
+                        "DISPATCHING", "ACKNOWLEDGED", "OUTCOME_UNKNOWN" ->
+                            return@withContext reconcileRenameReceipt(tree, prior, parentPath)
+                        "CONFLICT", "FAILED" -> return@withContext VaultMutationResult.Conflict
+                        "PREPARED" -> Unit
+                        else -> return@withContext VaultMutationResult.OutcomeUnknown
+                    }
+                } else {
+                    writeRecoveryJournal.writeOperationReceipt(
+                        VaultMutationReceipt(
+                            idempotencyKey, tree.toString(), file.documentId, expectedRevision,
+                            replacementRevision, "PREPARED", resourceIdentitySha256,
+                            "RENAME", parentId, safeName
+                        )
+                    )
+                }
+
+                val metadata = queryMetadata(sourceUri)
+                    ?: return@withContext markRenameConflict(idempotencyKey)
+                if (!isMarkdown(metadata.name) || !metadata.writable ||
+                    VaultContentRevision.from(readDocumentBytes(sourceUri)) != expectedRevision
+                ) return@withContext markRenameConflict(idempotencyKey)
+                try {
+                    VaultNameCollisionPolicy.requireUnique(
+                        safeName,
+                        queryChildren(tree, parentId).map { VaultSiblingName(it.id, it.name) },
+                        excludingDocumentId = file.documentId
+                    )
+                } catch (_: VaultNameCollisionException) {
+                    writeRecoveryJournal.writeOperationReceipt(
+                        requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey)).copy(state = "FAILED")
+                    )
+                    return@withContext VaultMutationResult.Conflict
+                }
+                requireCurrentWritePermission(tree)
+                val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
+                writeRecoveryJournal.writeOperationReceipt(prepared.copy(state = "DISPATCHING"))
+                val renamedUri = try {
+                    DocumentsContract.renameDocument(resolver, sourceUri, safeName)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@withContext VaultMutationResult.OutcomeUnknown
+                } ?: return@withContext VaultMutationResult.OutcomeUnknown
+                val resultId = DocumentsContract.getDocumentId(renamedUri)
+                val acknowledged = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
+                    .copy(state = "ACKNOWLEDGED", resultDocumentId = resultId)
+                writeRecoveryJournal.writeOperationReceipt(acknowledged)
+                val result = reconcileRenameReceipt(tree, acknowledged, parentPath)
+                if (result is VaultMutationResult.Completed) {
+                    writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "VERIFIED"))
+                    removeOfflineCopyBestEffort(tree.toString(), file)
+                    indexCache.clear(tree.toString())
+                } else if (result == VaultMutationResult.Conflict) {
+                    writeRecoveryJournal.writeOperationReceipt(acknowledged.copy(state = "CONFLICT"))
+                }
+                result
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    private suspend fun reconcileRenameReceipt(
+        tree: Uri,
+        receipt: VaultMutationReceipt,
+        parentPath: String
+    ): VaultMutationResult {
+        val resultId = receipt.resultDocumentId ?: return VaultMutationResult.OutcomeUnknown
+        val resultUri = DocumentsContract.buildDocumentUriUsingTree(tree, resultId)
+        val metadata = try { queryMetadata(resultUri) } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { return VaultMutationResult.OutcomeUnknown }
+            ?: return VaultMutationResult.OutcomeUnknown
+        val bytes = try { readDocumentBytes(resultUri) } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { return VaultMutationResult.OutcomeUnknown }
+        val entries = try { queryChildren(tree, requireNotNull(receipt.parentDocumentId)) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { return VaultMutationResult.OutcomeUnknown }
+        if (metadata.name != receipt.targetName ||
+            VaultContentRevision.from(bytes) != receipt.expectedRevision ||
+            entries.none { it.id == resultId && it.name == receipt.targetName }
+        ) return VaultMutationResult.Conflict
+        return VaultMutationResult.Completed(
+            VaultFile(resultId, metadata.name,
+                if (parentPath.isEmpty()) metadata.name else "$parentPath/${metadata.name}",
+                metadata.size, metadata.modified, metadata.writable)
+        )
+    }
+
+    private suspend fun markRenameConflict(idempotencyKey: String): VaultMutationResult {
+        val receipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+            ?: return VaultMutationResult.OutcomeUnknown
+        if (receipt.state == "PREPARED") {
+            writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "FAILED"))
+        }
+        return VaultMutationResult.Conflict
+    }
+
+    override suspend fun deleteMarkdownIdempotently(
+        file: VaultFile,
+        expectedRevision: String,
+        idempotencyKey: String,
+        resourceIdentitySha256: String
+    ): VaultMutationResult {
+        require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 512)
+        require(resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        MUTATION_MUTEX.lock()
+        try {
+            return withContext(ioDispatcher) {
+                val tree = selectedTree(write = true)
+                val sourceUri = DocumentsContract.buildDocumentUriUsingTree(tree, file.documentId)
+                val parentPath = file.relativePath.substringBeforeLast('/', "")
+                val parentUri = resolveDirectory(tree, parentPath)
+                val parentId = DocumentsContract.getDocumentId(parentUri)
+                val metadata = queryMetadata(sourceUri)
+                    ?: return@withContext VaultMutationResult.Conflict
+                val replacementRevision = VaultContentRevision.from(
+                    ("delete\u0000" + file.documentId).toByteArray(StandardCharsets.UTF_8)
+                )
+                val prior = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+                if (prior != null) {
+                    if (prior.operationType != "DELETE" || prior.treeUri != tree.toString() ||
+                        prior.documentId != file.documentId || prior.expectedRevision != expectedRevision ||
+                        prior.replacementRevision != replacementRevision ||
+                        prior.resourceIdentitySha256 != resourceIdentitySha256 ||
+                        prior.parentDocumentId != parentId
+                    ) return@withContext VaultMutationResult.Conflict
+                    when (prior.state) {
+                        "ACKNOWLEDGED" -> {
+                            val stillPresent = try {
+                                queryMetadata(sourceUri) != null ||
+                                    queryChildren(tree, parentId).any { it.id == file.documentId }
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { return@withContext VaultMutationResult.OutcomeUnknown }
+                            if (stillPresent) return@withContext VaultMutationResult.Conflict
+                            writeRecoveryJournal.writeOperationReceipt(prior.copy(state = "VERIFIED"))
+                            removeOfflineCopyBestEffort(tree.toString(), file)
+                            indexCache.clear(tree.toString())
+                            return@withContext VaultMutationResult.Completed()
+                        }
+                        "DISPATCHING", "OUTCOME_UNKNOWN" ->
+                            return@withContext VaultMutationResult.OutcomeUnknown
+                        "VERIFIED" -> return@withContext VaultMutationResult.Completed()
+                        "CONFLICT", "FAILED" -> return@withContext VaultMutationResult.Conflict
+                        "PREPARED" -> Unit
+                        else -> return@withContext VaultMutationResult.OutcomeUnknown
+                    }
+                } else {
+                    writeRecoveryJournal.writeOperationReceipt(
+                        VaultMutationReceipt(
+                            idempotencyKey, tree.toString(), file.documentId, expectedRevision,
+                            replacementRevision, "PREPARED", resourceIdentitySha256,
+                            "DELETE", parentId
+                        )
+                    )
+                }
+
+                val current = try { readDocumentBytes(sourceUri) } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) { return@withContext markDeleteUnknown(idempotencyKey) }
+                if (!isMarkdown(metadata.name) || !metadata.writable ||
+                    VaultContentRevision.from(current) != expectedRevision
+                ) return@withContext markDeleteFailed(idempotencyKey)
+                requireCurrentWritePermission(tree)
+                val prepared = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
+                writeRecoveryJournal.writeOperationReceipt(prepared.copy(state = "DISPATCHING"))
+                val acknowledged = try {
+                    DocumentsContract.deleteDocument(resolver, sourceUri)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@withContext VaultMutationResult.OutcomeUnknown
+                }
+                if (!acknowledged) return@withContext VaultMutationResult.OutcomeUnknown
+                val dispatched = requireNotNull(writeRecoveryJournal.readOperationReceipt(idempotencyKey))
+                    .copy(state = "ACKNOWLEDGED")
+                writeRecoveryJournal.writeOperationReceipt(dispatched)
+                val stillPresent = try {
+                    queryMetadata(sourceUri) != null ||
+                        queryChildren(tree, parentId).any { it.id == file.documentId }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@withContext VaultMutationResult.OutcomeUnknown
+                }
+                if (stillPresent) {
+                    writeRecoveryJournal.writeOperationReceipt(dispatched.copy(state = "CONFLICT"))
+                    return@withContext VaultMutationResult.Conflict
+                }
+                writeRecoveryJournal.writeOperationReceipt(dispatched.copy(state = "VERIFIED"))
+                removeOfflineCopyBestEffort(tree.toString(), file)
+                indexCache.clear(tree.toString())
+                VaultMutationResult.Completed()
+            }
+        } finally {
+            MUTATION_MUTEX.unlock()
+        }
+    }
+
+    private suspend fun markDeleteFailed(idempotencyKey: String): VaultMutationResult {
+        val receipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+            ?: return VaultMutationResult.OutcomeUnknown
+        if (receipt.state == "PREPARED") writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "FAILED"))
+        return VaultMutationResult.Conflict
+    }
+
+    private suspend fun markDeleteUnknown(idempotencyKey: String): VaultMutationResult {
+        val receipt = writeRecoveryJournal.readOperationReceipt(idempotencyKey)
+            ?: return VaultMutationResult.OutcomeUnknown
+        if (receipt.state == "PREPARED") writeRecoveryJournal.writeOperationReceipt(receipt.copy(state = "FAILED"))
+        return VaultMutationResult.OutcomeUnknown
     }
 
     override suspend fun renameMarkdown(
