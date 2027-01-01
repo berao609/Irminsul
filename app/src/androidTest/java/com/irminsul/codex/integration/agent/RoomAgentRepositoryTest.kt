@@ -773,6 +773,7 @@ class RoomAgentRepositoryTest {
         val lease = repository.claimRunOwnership(
             "run-reconcile", "worker-token-000000000000000000000008", 400, 5_000
         )!!
+        val renewedLease = repository.renewRunOwnership(lease, 401, 5_000)!!
 
         val confirmed = unknown.copy(
             status = AgentExecutionStepStatus.OUTCOME_CONFIRMED_SUCCESS,
@@ -802,8 +803,8 @@ class RoomAgentRepositoryTest {
             providerConfigurationFingerprintSha256 = prepared.providerConfigurationFingerprintSha256,
             credentialGenerationReference = prepared.credentialGenerationReference
         )
-        repository.persistReconciliationReceipt(receipt, lease, 402)
-        repository.persistReconciliationReceipt(receipt, lease, 403)
+        repository.persistReconciliationReceipt(receipt, renewedLease, 402)
+        repository.persistReconciliationReceipt(receipt, renewedLease, 403)
 
         val stored = database.agentDao().getEffectReconciliationReceipt(prepared.idempotencyKey)!!
         assertFalse(stored.encryptedPayload.contains(receiptJson))
@@ -813,7 +814,7 @@ class RoomAgentRepositoryTest {
             arrayOf(receipt.observationId)
         )
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { repository.updateStepOwned(confirmed, lease, 404) }
+            runBlocking { repository.updateStepOwned(confirmed, renewedLease, 404) }
         }
         database.openHelper.writableDatabase.execSQL(
             "UPDATE agent_effect_reconciliation_receipts SET adapterVersion = ? WHERE observationId = ?",
