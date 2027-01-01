@@ -8,6 +8,7 @@ import com.irminsul.codex.domain.agent.AgentProfile
 import com.irminsul.codex.domain.agent.AgentRun
 import com.irminsul.codex.domain.agent.AgentRunStatus
 import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
 import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
 import com.irminsul.codex.domain.agent.AgentEffectReconciliationReceipt
@@ -584,6 +585,96 @@ class RoomAgentRepositoryTest {
             }
         }
         Unit
+    }
+
+    @Test
+    fun interruptedRecoveryClassifiesCheckpointsBeyondTheFirstPage() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-recovery-over-page-limit"
+        val running = AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Recover every checkpoint in a large run.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        )
+        repository.createRun(running)
+        repeat(AgentExecutionJournal.MAX_PAGE_SIZE + 1) { sequence ->
+            repository.createStep(executionStep().copy(
+                id = "large-step-$sequence",
+                runId = runId,
+                sequence = sequence,
+                toolCallId = "large-call-$sequence",
+                idempotencyKey = "$runId:$sequence:large-call-$sequence"
+            ))
+        }
+        repository.updateRun(running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "Interrupted with more checkpoints than one page.",
+            finishedAtEpochMillis = 400
+        ))
+        repository = RoomAgentRepository(
+            database.agentDao(),
+            cipher,
+            clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
+        )
+        val lease = requireNotNull(repository.claimRunOwnership(
+            runId,
+            "large-recovery-owner-token-valid-length",
+            500,
+            60_000
+        ))
+
+        repository.recoverInterruptedStepsOwned(runId, lease, 500)
+
+        assertEquals(
+            AgentExecutionStepStatus.RECOVERY_PENDING,
+            repository.getStep("large-step-${AgentExecutionJournal.MAX_PAGE_SIZE}")!!.status
+        )
+    }
+
+    @Test
+    fun terminalRunWithRecoverableCheckpointBeyondFirstPageCanBeReclaimed() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-reclaim-over-page-limit"
+        val running = AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Find a recoverable checkpoint beyond the first page.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        )
+        repository.createRun(running)
+        repeat(AgentExecutionJournal.MAX_PAGE_SIZE + 1) { sequence ->
+            repository.createStep(executionStep().copy(
+                id = "reclaim-step-$sequence",
+                runId = runId,
+                sequence = sequence,
+                toolCallId = "reclaim-call-$sequence",
+                idempotencyKey = "$runId:$sequence:reclaim-call-$sequence",
+                status = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
+                    AgentExecutionStepStatus.OUTCOME_UNKNOWN
+                else AgentExecutionStepStatus.SUCCEEDED
+            ))
+        }
+        repository.updateRun(running.copy(
+            status = AgentRunStatus.INTERRUPTED,
+            result = "An unresolved effect is beyond the first checkpoint page.",
+            finishedAtEpochMillis = 400
+        ))
+
+        val lease = repository.claimRunOwnership(
+            runId,
+            "late-checkpoint-recovery-owner-valid",
+            500,
+            60_000
+        )
+
+        assertNotNull("Recovery must scan beyond the first page before refusing a lease.", lease)
     }
 
     private fun executionStep() = AgentExecutionStep(
