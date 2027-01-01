@@ -154,41 +154,51 @@ class AndroidVaultRepository(
         offlineContentCache.remove(treeUri, file)
 
     override suspend fun selectVault(treeUri: String) = withContext(ioDispatcher) {
-        val uri = requireTreeUri(treeUri)
-        if (!hasPersistedPermission(uri, write = false)) {
-            throw VaultStorageException("Folder access is not available. Select the vault folder again.")
+        MUTATION_MUTEX.lock()
+        try {
+            val uri = requireTreeUri(treeUri)
+            if (!hasPersistedPermission(uri, write = false)) {
+                throw VaultStorageException("Folder access is not available. Select the vault folder again.")
+            }
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+            val name = queryDisplayName(rootUri)
+                ?: throw VaultStorageException("The selected folder is unavailable.")
+            val canCreate = bestEffortProviderCall { queryMetadata(rootUri)?.canCreate == true } == true
+            if (!preferences.edit()
+                    .putString(KEY_TREE_URI, uri.toString())
+                    .putString(KEY_TREE_DISPLAY_NAME, name)
+                    .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
+                    .commit()) {
+                throw VaultStorageException("The selected vault could not be saved.")
+            }
+            Unit
+        } finally {
+            MUTATION_MUTEX.unlock()
         }
-        val rootUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
-        val name = queryDisplayName(rootUri)
-            ?: throw VaultStorageException("The selected folder is unavailable.")
-        val canCreate = bestEffortProviderCall { queryMetadata(rootUri)?.canCreate == true } == true
-        if (!preferences.edit()
-                .putString(KEY_TREE_URI, uri.toString())
-                .putString(KEY_TREE_DISPLAY_NAME, name)
-                .putBoolean(KEY_TREE_CAN_CREATE, canCreate)
-                .commit()) {
-            throw VaultStorageException("The selected vault could not be saved.")
-        }
-        Unit
     }
 
     override suspend fun clearVault() = withContext(ioDispatcher) {
-        val oldTree = preferences.getString(KEY_TREE_URI, null)
-        val committed = preferences.edit()
-            .remove(KEY_TREE_URI)
-            .remove(KEY_TREE_DISPLAY_NAME)
-            .remove(KEY_TREE_CAN_CREATE)
-            .commit()
-        if (!committed) {
-            throw VaultStorageException("Vault disconnection could not be persisted. Cache cleanup was skipped.")
+        MUTATION_MUTEX.lock()
+        try {
+            val oldTree = preferences.getString(KEY_TREE_URI, null)
+            val committed = preferences.edit()
+                .remove(KEY_TREE_URI)
+                .remove(KEY_TREE_DISPLAY_NAME)
+                .remove(KEY_TREE_CAN_CREATE)
+                .commit()
+            if (!committed) {
+                throw VaultStorageException("Vault disconnection could not be persisted. Cache cleanup was skipped.")
+            }
+            if (oldTree != null) {
+                indexCache.clear(oldTree)
+                offlineContentCache.clearTree(oldTree)
+                // Keep unresolved write-ahead records. Disconnecting a vault does not resolve
+                // a partial provider write; the journal is needed if the same vault is reselected.
+            }
+            Unit
+        } finally {
+            MUTATION_MUTEX.unlock()
         }
-        if (oldTree != null) {
-            indexCache.clear(oldTree)
-            offlineContentCache.clearTree(oldTree)
-            // Keep unresolved write-ahead records. Disconnecting a vault does not resolve
-            // a partial provider write; the journal is needed if the same vault is reselected.
-        }
-        Unit
     }
 
     override suspend fun listMarkdownFiles(): List<VaultFile> = listSnapshot().files
