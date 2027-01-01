@@ -130,7 +130,7 @@ class AndroidVaultRepositoryRenameRaceTest {
             VaultMutationReceipt(
                 key, tree.toString(), TARGET_ID, expected,
                 VaultContentRevision.from(REQUESTED_NAME.toByteArray(Charsets.UTF_8)),
-                "PREPARED", resource, "RENAME", "root", REQUESTED_NAME,
+                "PREPARED", resource, "RENAME", DocumentsContract.getTreeDocumentId(tree), REQUESTED_NAME,
                 sourceName = ORIGINAL_NAME
             )
         )
@@ -170,7 +170,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         AndroidVaultWriteRecoveryJournal(context).writeOperationReceipt(
             VaultMutationReceipt(
                 key, tree.toString(), TARGET_ID, expected, deleteIdentity,
-                "PREPARED", resource, "DELETE", "root"
+                "PREPARED", resource, "DELETE", DocumentsContract.getTreeDocumentId(tree)
             )
         )
 
@@ -204,7 +204,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         val receipt = VaultMutationReceipt(
             key, tree.toString(), TARGET_ID, expected,
             VaultContentRevision.from(REQUESTED_NAME.toByteArray(Charsets.UTF_8)),
-            "PREPARED", resourceIdentity(tree), "RENAME", "root", REQUESTED_NAME,
+            "PREPARED", resourceIdentity(tree), "RENAME", DocumentsContract.getTreeDocumentId(tree), REQUESTED_NAME,
             sourceName = ORIGINAL_NAME
         )
         val journal = AndroidVaultWriteRecoveryJournal(context)
@@ -241,7 +241,7 @@ class AndroidVaultRepositoryRenameRaceTest {
         )
         val receipt = VaultMutationReceipt(
             key, tree.toString(), TARGET_ID, expected, deleteIdentity,
-            "PREPARED", resourceIdentity(tree), "DELETE", "root"
+            "PREPARED", resourceIdentity(tree), "DELETE", DocumentsContract.getTreeDocumentId(tree)
         )
         val journal = AndroidVaultWriteRecoveryJournal(context)
         journal.writeOperationReceipt(receipt)
