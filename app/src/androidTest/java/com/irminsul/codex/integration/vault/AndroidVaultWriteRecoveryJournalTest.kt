@@ -192,7 +192,7 @@ class AndroidVaultWriteRecoveryJournalTest {
 
         val deletePrepared = VaultMutationReceipt(
             baseKey + "-delete", tree, "delete-document",
-            revision, revision, "PREPARED", "c".repeat(64),
+            revision, sha256("delete\u0000delete-document"), "PREPARED", "c".repeat(64),
             "DELETE", "parent-document"
         )
         journal.writeOperationReceipt(deletePrepared)
