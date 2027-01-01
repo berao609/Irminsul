@@ -1,3 +1,14 @@
+## Exact-head CI correction — durable rename receipt validation — 2027-01-01
+
+- Build Debug APK and CodeQL Java/Kotlin both failed during Kotlin compilation on head `6ab402b21e73118a52d7fe5870871a811b61567f`. The compiler reported an unresolved `VaultContentRevision` reference and malformed literal escaped newline sequences in the rename-receipt validation.
+- Added the canonical domain import and rewrote the validation expression as ordinary Kotlin source. The rule still requires the replacement revision to equal the hash of the exact target filename.
+- Added an Android instrumentation regression rejecting a rename receipt whose replacement revision does not match its target filename.
+- Commits: `cc45d5e05068320e83c4d35b811e916a79fa209b`, `f22a6f2d62bd52a60af986025d285f4848236cc4`, `9d14621344c117feefbca8ea384a05824b848489`.
+- Verification on the corrected head is pending. The previous Android lint, unit-test, and instrumentation steps completed, but the workflow aggregate failed because compilation prevented successful APK packaging/signature/upload. No corrected-head pass is claimed.
+- This compile correction does not complete durable mutation recovery or physical SAF/cloud provider qualification.
+
+---
+
 ### Vault rename post-dispatch verification — 2026-12-31
 
 - The rename path now verifies the provider-returned filename exactly matches the requested safe filename and re-reads content at the returned document identity before reporting success.
