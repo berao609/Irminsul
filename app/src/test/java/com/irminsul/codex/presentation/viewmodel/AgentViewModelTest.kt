@@ -80,6 +80,39 @@ class AgentViewModelTest {
     }
 
     @Test
+    fun refreshFinalizesAndReleasesUsingTheLatestRecoveryLeaseHeartbeat() = runTest {
+        val repository = FakeAgentRepository().apply {
+            recoveryLeaseAdvanceMillis = 5_000L
+        }
+        val agent = AgentProfile(
+            id = "agent-renewed-recovery",
+            name = "Renewed recovery",
+            role = "Researcher",
+            instructions = "Recover under a current owner lease.",
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 100L
+        )
+        repository.createAgent(agent)
+        repository.createRun(
+            AgentRun(
+                id = "running-renewed-recovery",
+                agentId = agent.id,
+                prompt = "Recover the abandoned run.",
+                status = AgentRunStatus.RUNNING,
+                createdAtEpochMillis = 200L,
+                startedAtEpochMillis = 201L
+            )
+        )
+
+        val viewModel = AgentViewModel(repository, successfulService())
+        advanceUntilIdle()
+
+        assertEquals(AgentRunStatus.INTERRUPTED, viewModel.uiState.value.runs.single().status)
+        assertEquals(null, viewModel.uiState.value.error)
+        assertEquals(1, repository.ownedRunUpdateCount)
+    }
+
+    @Test
     fun runUsesConfiguredAssistantWithoutAttachingLocalMemoryAndPersistsResult() = runTest {
         val repository = FakeAgentRepository()
         var capturedPrompt = ""
@@ -286,6 +319,7 @@ class AgentViewModelTest {
         private val generations = linkedMapOf<String, Long>()
         var ownedRunUpdateCount = 0
         var recoveryAttemptCount = 0
+        var recoveryLeaseAdvanceMillis = 0L
         var recoveryFailure: CancellationException? = null
         var getStepFailure: CancellationException? = null
         override suspend fun createAgent(agent: AgentProfile) { agents[agent.id] = agent }
@@ -329,7 +363,12 @@ class AgentViewModelTest {
                 throw failure
             }
             recoverInterruptedSteps(runId, recoveredAtEpochMillis)
-            return lease
+            if (recoveryLeaseAdvanceMillis == 0L) return lease
+            val renewedAt = Math.addExact(recoveredAtEpochMillis, recoveryLeaseAdvanceMillis)
+            return lease.copy(
+                heartbeatAtEpochMillis = renewedAt,
+                expiresAtEpochMillis = Math.addExact(renewedAt, 60_000L)
+            ).also { leases[runId] = it }
         }
         override suspend fun claimRunOwnership(
             runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
