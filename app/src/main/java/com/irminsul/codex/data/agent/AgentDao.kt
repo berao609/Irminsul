@@ -244,6 +244,25 @@ interface AgentDao {
     suspend fun listExecutionSteps(runId: String, limit: Int): List<AgentExecutionStepRecord>
 
     @Query("""
+        SELECT COUNT(*)
+        FROM agent_execution_steps
+        WHERE runId = :runId
+          AND (
+              id = :id
+              OR toolCallId = :toolCallId
+              OR sequence = :sequence
+              OR idempotencyKey = :idempotencyKey
+          )
+    """)
+    suspend fun countExecutionStepIdentityCandidates(
+        runId: String,
+        id: String,
+        toolCallId: String,
+        sequence: Int,
+        idempotencyKey: String
+    ): Int
+
+    @Query("""
         SELECT * FROM agent_execution_steps
         WHERE runId = :runId AND sequence > :afterSequence
         ORDER BY sequence ASC
