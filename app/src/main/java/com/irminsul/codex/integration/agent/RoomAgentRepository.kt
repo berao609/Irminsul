@@ -208,6 +208,24 @@ class RoomAgentRepository(
         dao.listExecutionSteps(runId, limit).map(cipher::decryptExecutionStep)
     }
 
+    override suspend fun hasUniqueStepIdentity(step: AgentExecutionStep): Boolean =
+        withContext(ioDispatcher) {
+            val record = dao.getExecutionStep(step.id) ?: return@withContext false
+            val persisted = cipher.decryptExecutionStep(record)
+            if (persisted.runId != step.runId ||
+                persisted.toolCallId != step.toolCallId ||
+                persisted.sequence != step.sequence ||
+                persisted.idempotencyKey != step.idempotencyKey
+            ) return@withContext false
+            dao.countExecutionStepIdentityCandidates(
+                step.runId,
+                step.id,
+                step.toolCallId,
+                step.sequence,
+                step.idempotencyKey
+            ) == 1
+        }
+
 
     @Deprecated("Use recoverInterruptedStepsOwned with a persisted fencing lease.")
     override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) {
