@@ -7,6 +7,15 @@ interface AgentExecutionJournal {
     suspend fun getStep(id: String): AgentExecutionStep?
     suspend fun listSteps(runId: String, limit: Int = DEFAULT_PAGE_SIZE): List<AgentExecutionStep>
 
+    /** Verifies that every persisted run-local identity key resolves to this exact checkpoint. */
+    suspend fun hasUniqueStepIdentity(step: AgentExecutionStep): Boolean {
+        val candidates = listSteps(step.runId, MAX_PAGE_SIZE).filter {
+            it.id == step.id || it.toolCallId == step.toolCallId ||
+                it.sequence == step.sequence || it.idempotencyKey == step.idempotencyKey
+        }
+        return candidates.size == 1 && candidates.single() == step
+    }
+
     /** Returns the immutable owner/run record needed to validate a recovered checkpoint. */
     suspend fun getRun(runId: String): AgentRun? = null
 
