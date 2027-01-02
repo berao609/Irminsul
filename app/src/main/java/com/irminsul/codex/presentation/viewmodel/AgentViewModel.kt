@@ -110,15 +110,8 @@ class AgentViewModel(
                         return@forEach
                     }
                     if (ownership == null || journal == null) return@forEach
-                    val steps = journal.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
-                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING || steps.any {
-                        it.status in setOf(
-                            AgentExecutionStepStatus.PREPARED,
-                            AgentExecutionStepStatus.AWAITING_APPROVAL,
-                            AgentExecutionStepStatus.APPROVED,
-                            AgentExecutionStepStatus.EXECUTING
-                        )
-                    }
+                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING ||
+                        journal.hasRecoverableCheckpoint(candidate.id)
                     if (!needsRecovery) return@forEach
                     val lease = ownership.claimRunOwnership(
                         candidate.id, UUID.randomUUID().toString().replace("-", ""), now, 60_000L
