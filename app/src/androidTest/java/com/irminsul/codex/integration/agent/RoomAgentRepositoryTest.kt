@@ -659,6 +659,37 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun checkpointStatusScanRejectsTamperedSqlStatus() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-tampered-checkpoint-status"
+        repository.createRun(AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Do not trust unauthenticated checkpoint status columns.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        ))
+        val step = executionStep().copy(
+            id = "tampered-status-step",
+            runId = runId,
+            sequence = 0,
+            toolCallId = "tampered-status-call",
+            idempotencyKey = "$runId:0:tampered-status-call"
+        )
+        repository.createStep(step)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_execution_steps SET status = ? WHERE id = ?",
+            arrayOf(AgentExecutionStepStatus.SUCCEEDED.name, step.id)
+        )
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.hasUnresolvedCheckpoint(runId) }
+        }
+    }
+
+    @Test
     fun toolCallLookupRejectsTamperedSqlIdentity() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
