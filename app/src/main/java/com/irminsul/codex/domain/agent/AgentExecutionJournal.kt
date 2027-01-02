@@ -9,7 +9,9 @@ interface AgentExecutionJournal {
 
     /** Verifies that every persisted run-local identity key resolves to this exact checkpoint. */
     suspend fun hasUniqueStepIdentity(step: AgentExecutionStep): Boolean {
-        val candidates = listSteps(step.runId, MAX_PAGE_SIZE).filter {
+        val page = listSteps(step.runId, MAX_PAGE_SIZE)
+        if (page.size == MAX_PAGE_SIZE) return false
+        val candidates = page.filter {
             it.id == step.id || it.toolCallId == step.toolCallId ||
                 it.sequence == step.sequence || it.idempotencyKey == step.idempotencyKey
         }
