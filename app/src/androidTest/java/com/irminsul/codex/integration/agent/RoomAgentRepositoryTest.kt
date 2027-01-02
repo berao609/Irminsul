@@ -659,6 +659,37 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun toolCallLookupRejectsTamperedSqlIdentity() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-tampered-tool-call"
+        repository.createRun(AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Reject a SQL identity that diverges from encrypted checkpoint data.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        ))
+        val step = executionStep().copy(
+            id = "tampered-tool-call-step",
+            runId = runId,
+            sequence = 0,
+            toolCallId = "original-tool-call",
+            idempotencyKey = "$runId:0:original-tool-call"
+        )
+        repository.createStep(step)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE agent_execution_steps SET toolCallId = ? WHERE id = ?",
+            arrayOf("tampered-tool-call", step.id)
+        )
+
+        assertThrows(GeneralSecurityException::class.java) {
+            runBlocking { repository.getStepByToolCallId(runId, "tampered-tool-call") }
+        }
+    }
+
+    @Test
     fun runCheckpointQueriesIncludeTerminalRowsBeyondTheFirstPage() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
