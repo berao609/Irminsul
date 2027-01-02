@@ -227,7 +227,7 @@ class RoomAgentRepository(
         }
 
     override suspend fun nextStepSequence(runId: String): Int = withContext(ioDispatcher) {
-        Math.addExact(dao.getMaxExecutionStepSequence(runId) ?: -1, 1)
+        Math.addExact(dao.getLastExecutionStep(runId)?.let(cipher::decryptExecutionStep)?.sequence ?: -1, 1)
     }
 
     override suspend fun getStepByToolCallId(
@@ -238,10 +238,28 @@ class RoomAgentRepository(
     }
 
     override suspend fun hasUnresolvedCheckpoint(runId: String): Boolean =
-        withContext(ioDispatcher) { dao.hasUnresolvedExecutionStep(runId) }
+        withContext(ioDispatcher) {
+            anyCheckpoint(runId) {
+                it.status in setOf(
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.INTERRUPTED,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.LEASE_EXPIRED,
+                    com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
+                )
+            }
+        }
 
     override suspend fun hasConfirmedExternalFailure(runId: String): Boolean =
-        withContext(ioDispatcher) { dao.hasConfirmedExternalFailure(runId) }
+        withContext(ioDispatcher) {
+            anyCheckpoint(runId) {
+                it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
+            }
+        }
 
 
     @Deprecated("Use recoverInterruptedStepsOwned with a persisted fencing lease.")
@@ -351,6 +369,24 @@ class RoomAgentRepository(
                 afterSequence = steps.last().sequence
             }
         }
+
+    private suspend fun anyCheckpoint(
+        runId: String,
+        predicate: (AgentExecutionStep) -> Boolean
+    ): Boolean {
+        var afterSequence = Int.MIN_VALUE
+        while (true) {
+            val page = dao.listExecutionStepsAfter(
+                runId,
+                afterSequence,
+                AgentExecutionJournal.MAX_PAGE_SIZE
+            )
+            if (page.isEmpty()) return false
+            val steps = page.map(cipher::decryptExecutionStep)
+            if (steps.any(predicate)) return true
+            afterSequence = steps.last().sequence
+        }
+    }
 
     override suspend fun claimRunOwnership(
         runId: String,
