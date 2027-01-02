@@ -226,6 +226,23 @@ class RoomAgentRepository(
             ) == 1
         }
 
+    override suspend fun nextStepSequence(runId: String): Int = withContext(ioDispatcher) {
+        Math.addExact(dao.getMaxExecutionStepSequence(runId) ?: -1, 1)
+    }
+
+    override suspend fun getStepByToolCallId(
+        runId: String,
+        toolCallId: String
+    ): AgentExecutionStep? = withContext(ioDispatcher) {
+        dao.getExecutionStepByToolCallId(runId, toolCallId)?.let(cipher::decryptExecutionStep)
+    }
+
+    override suspend fun hasUnresolvedCheckpoint(runId: String): Boolean =
+        withContext(ioDispatcher) { dao.hasUnresolvedExecutionStep(runId) }
+
+    override suspend fun hasConfirmedExternalFailure(runId: String): Boolean =
+        withContext(ioDispatcher) { dao.hasConfirmedExternalFailure(runId) }
+
 
     @Deprecated("Use recoverInterruptedStepsOwned with a persisted fencing lease.")
     override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) {
@@ -319,7 +336,7 @@ class RoomAgentRepository(
         else -> false
     }
 
-    private suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
+    override suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
         var afterSequence = Int.MIN_VALUE
         while (true) {
             val page = dao.listExecutionStepsAfter(
