@@ -739,6 +739,7 @@ class RoomAgentRepositoryTest {
             cipher,
             clock = Clock.fixed(Instant.ofEpochMilli(500), ZoneOffset.UTC)
         )
+        assertTrue("A recoverable checkpoint after the first page must be discovered.", repository.hasRecoverableCheckpoint(runId))
         val lease = requireNotNull(repository.claimRunOwnership(
             runId,
             "large-recovery-owner-token-valid-length",
