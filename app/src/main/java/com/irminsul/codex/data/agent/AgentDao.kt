@@ -262,6 +262,53 @@ interface AgentDao {
         idempotencyKey: String
     ): Int
 
+    @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId AND toolCallId = :toolCallId LIMIT 1")
+    suspend fun getExecutionStepByToolCallId(
+        runId: String,
+        toolCallId: String
+    ): AgentExecutionStepRecord?
+
+    @Query("SELECT MAX(sequence) FROM agent_execution_steps WHERE runId = :runId")
+    suspend fun getMaxExecutionStepSequence(runId: String): Int?
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM agent_execution_steps
+            WHERE runId = :runId
+              AND status IN (
+                  'OUTCOME_UNKNOWN', 'EXECUTING',
+                  'PREPARED', 'AWAITING_APPROVAL', 'APPROVED', 'RECOVERY_PENDING'
+              )
+              AND (
+                  status IN ('OUTCOME_UNKNOWN', 'EXECUTING')
+                  OR resourceIdentitySha256 IS NULL
+                  OR 1 = 1
+              )
+        )
+    """)
+    suspend fun hasRecoverableExecutionStep(runId: String): Boolean
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM agent_execution_steps
+            WHERE runId = :runId
+              AND status IN (
+                  'OUTCOME_UNKNOWN', 'RECOVERY_PENDING', 'PREPARED',
+                  'AWAITING_APPROVAL', 'APPROVED', 'EXECUTING',
+                  'INTERRUPTED', 'LEASE_EXPIRED', 'CANCELLED'
+              )
+        )
+    """)
+    suspend fun hasUnresolvedExecutionStep(runId: String): Boolean
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM agent_execution_steps
+            WHERE runId = :runId AND status = 'OUTCOME_CONFIRMED_FAILURE'
+        )
+    """)
+    suspend fun hasConfirmedExternalFailure(runId: String): Boolean
+
     @Query("""
         SELECT * FROM agent_execution_steps
         WHERE runId = :runId AND sequence > :afterSequence
