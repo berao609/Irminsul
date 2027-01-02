@@ -4291,3 +4291,15 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Evidence boundary: the process-kill harness and instrumentation ran in the GitHub-hosted Android emulator. This does not qualify a physical handset, physical local SAF provider, cloud-backed DocumentsProvider, or live MCP transport.
 - The durable rename/delete receipt implementation remains subject to physical local/cloud provider qualification. Unknown post-dispatch outcomes remain non-replayable; no atomicity guarantee is claimed for SAF providers.
 - Next acceptance priority: qualify provider-specific receipt/readback behavior on physical local and cloud-backed SAF providers, while continuing independent source-level recovery and authorization audits. Do not expose destructive rename/delete as Assistant tools.
+
+
+## Exact-head CI verification — 2027-01-02 evening
+
+- Canonical repository: `berao609/Irminsul`; main/base SHA: `8351a318d4be91f55baa63495d529f2d2cbd8dd5`.
+- PR #132 exact head before this documentation record: `4b134fb21451d418198302fbcbca9a54f849dac4` (open, Draft, unmerged).
+- Build Debug APK: PASS — [PR run 53221020492](https://github.com/berao609/Irminsul/actions/runs/53221020492); push run [53221016890](https://github.com/berao609/Irminsul/actions/runs/53221016890) also passed.
+- Backend Service: PASS — [PR run 53221020644](https://github.com/berao609/Irminsul/actions/runs/53221020644).
+- Rust Backend: PASS — [PR run 53221020514](https://github.com/berao609/Irminsul/actions/runs/53221020514).
+- CodeQL Advanced: PASS — [PR run 53221020615](https://github.com/berao609/Irminsul/actions/runs/53221020615); push run [53221016899](https://github.com/berao609/Irminsul/actions/runs/53221016899) also passed.
+- These results apply to the exact SHA above only. Android CI includes emulator instrumentation and process-kill harness checks; it is not physical-handset or physical SAF/cloud-provider acceptance.
+- Remaining acceptance includes physical local/cloud SAF qualification, full production execution-path audit, real MCP adapter qualification, and owner acceptance. Ambiguous post-dispatch provider effects remain non-replayable. PR remains Draft and unmerged.
