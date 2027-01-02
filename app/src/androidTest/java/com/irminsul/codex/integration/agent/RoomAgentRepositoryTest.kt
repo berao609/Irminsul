@@ -687,6 +687,7 @@ class RoomAgentRepositoryTest {
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.hasUnresolvedCheckpoint(runId) }
         }
+        Unit
     }
 
     @Test
@@ -718,6 +719,7 @@ class RoomAgentRepositoryTest {
         assertThrows(GeneralSecurityException::class.java) {
             runBlocking { repository.getStepByToolCallId(runId, "tampered-tool-call") }
         }
+        Unit
     }
 
     @Test
