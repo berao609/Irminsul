@@ -336,20 +336,21 @@ class RoomAgentRepository(
         else -> false
     }
 
-    override suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
-        var afterSequence = Int.MIN_VALUE
-        while (true) {
-            val page = dao.listExecutionStepsAfter(
-                runId,
-                afterSequence,
-                AgentExecutionJournal.MAX_PAGE_SIZE
-            )
-            if (page.isEmpty()) return false
-            val steps = page.map(cipher::decryptExecutionStep)
-            if (steps.any { it.requiresRecovery() }) return true
-            afterSequence = steps.last().sequence
+    override suspend fun hasRecoverableCheckpoint(runId: String): Boolean =
+        withContext(ioDispatcher) {
+            var afterSequence = Int.MIN_VALUE
+            while (true) {
+                val page = dao.listExecutionStepsAfter(
+                    runId,
+                    afterSequence,
+                    AgentExecutionJournal.MAX_PAGE_SIZE
+                )
+                if (page.isEmpty()) return@withContext false
+                val steps = page.map(cipher::decryptExecutionStep)
+                if (steps.any { it.requiresRecovery() }) return@withContext true
+                afterSequence = steps.last().sequence
+            }
         }
-    }
 
     override suspend fun claimRunOwnership(
         runId: String,
