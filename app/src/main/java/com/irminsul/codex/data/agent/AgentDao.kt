@@ -276,23 +276,6 @@ interface AgentDao {
             SELECT 1 FROM agent_execution_steps
             WHERE runId = :runId
               AND status IN (
-                  'OUTCOME_UNKNOWN', 'EXECUTING',
-                  'PREPARED', 'AWAITING_APPROVAL', 'APPROVED', 'RECOVERY_PENDING'
-              )
-              AND (
-                  status IN ('OUTCOME_UNKNOWN', 'EXECUTING')
-                  OR resourceIdentitySha256 IS NULL
-                  OR 1 = 1
-              )
-        )
-    """)
-    suspend fun hasRecoverableExecutionStep(runId: String): Boolean
-
-    @Query("""
-        SELECT EXISTS(
-            SELECT 1 FROM agent_execution_steps
-            WHERE runId = :runId
-              AND status IN (
                   'OUTCOME_UNKNOWN', 'RECOVERY_PENDING', 'PREPARED',
                   'AWAITING_APPROVAL', 'APPROVED', 'EXECUTING',
                   'INTERRUPTED', 'LEASE_EXPIRED', 'CANCELLED'
