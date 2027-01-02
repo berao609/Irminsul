@@ -621,6 +621,38 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun checkpointIdentityBeyondFirstPageIsVerifiedWithoutTruncation() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-identity-over-page-limit"
+        repository.createRun(AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Validate a checkpoint beyond the first page.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        ))
+        var target: AgentExecutionStep? = null
+        repeat(AgentExecutionJournal.MAX_PAGE_SIZE + 1) { sequence ->
+            val step = executionStep().copy(
+                id = "identity-step-$sequence",
+                runId = runId,
+                sequence = sequence,
+                toolCallId = "identity-call-$sequence",
+                idempotencyKey = "$runId:$sequence:identity-call-$sequence"
+            )
+            repository.createStep(step)
+            if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE) target = step
+        }
+
+        assertTrue(
+            "A valid checkpoint after the first page must retain its exact unique identity.",
+            repository.hasUniqueStepIdentity(requireNotNull(target))
+        )
+    }
+
+    @Test
     fun interruptedRecoveryClassifiesCheckpointsBeyondTheFirstPage() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
