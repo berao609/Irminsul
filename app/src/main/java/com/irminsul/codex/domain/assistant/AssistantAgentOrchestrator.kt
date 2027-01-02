@@ -232,10 +232,7 @@ class AssistantAgentOrchestrator(
         if (executionLease != null) {
             withCurrentExecutionLease { lease -> request.onExecutionLeaseAcquired?.invoke(lease) }
         }
-        var nextStepSequence = if (executionRunId != null) {
-            executionJournal!!.listSteps(executionRunId, AgentExecutionJournal.MAX_PAGE_SIZE)
-                .maxOfOrNull { it.sequence + 1 } ?: 0
-        } else 0
+        var nextStepSequence = executionRunId?.let { executionJournal!!.nextStepSequence(it) } ?: 0
 
         while (true) {
             val requestAuthorization = authorizer.authorize()
@@ -324,10 +321,7 @@ class AssistantAgentOrchestrator(
                         // same provider identity again. A terminal receipt may be reconciled by
                         // a future explicit resume path; until then, fail closed.
                         if (executionRunId != null) {
-                            val prior = executionJournal!!.listSteps(
-                                executionRunId,
-                                AgentExecutionJournal.MAX_PAGE_SIZE
-                            ).firstOrNull { it.toolCallId == call.callId }
+                            val prior = executionJournal!!.getStepByToolCallId(executionRunId, call.callId)
                             if (prior != null) {
                                 val sameRequest = prior.toolName == call.toolId &&
                                     prior.argumentsJson == encodeArguments(call.arguments)
