@@ -18,6 +18,63 @@ interface AgentExecutionJournal {
         return candidates.size == 1 && candidates.single() == step
     }
 
+    suspend fun nextStepSequence(runId: String): Int {
+        val page = listSteps(runId, MAX_PAGE_SIZE)
+        check(page.size < MAX_PAGE_SIZE) { "This journal cannot determine the next sequence from a truncated page." }
+        return Math.addExact(page.maxOfOrNull { it.sequence } ?: -1, 1)
+    }
+
+    suspend fun getStepByToolCallId(runId: String, toolCallId: String): AgentExecutionStep? {
+        val page = listSteps(runId, MAX_PAGE_SIZE)
+        val match = page.firstOrNull { it.toolCallId == toolCallId }
+        check(match != null || page.size < MAX_PAGE_SIZE) {
+            "This journal cannot verify a tool-call identity beyond its first page."
+        }
+        return match
+    }
+
+    suspend fun hasRecoverableCheckpoint(runId: String): Boolean {
+        val page = listSteps(runId, MAX_PAGE_SIZE)
+        if (page.size == MAX_PAGE_SIZE) return true
+        return page.any {
+            it.status == AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
+                it.status == AgentExecutionStepStatus.EXECUTING ||
+                (
+                    it.retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
+                        it.status in setOf(
+                            AgentExecutionStepStatus.PREPARED,
+                            AgentExecutionStepStatus.AWAITING_APPROVAL,
+                            AgentExecutionStepStatus.APPROVED,
+                            AgentExecutionStepStatus.RECOVERY_PENDING
+                        )
+                    )
+        }
+    }
+
+    suspend fun hasUnresolvedCheckpoint(runId: String): Boolean {
+        val page = listSteps(runId, MAX_PAGE_SIZE)
+        if (page.size == MAX_PAGE_SIZE) return true
+        return page.any {
+            it.status in setOf(
+                AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                AgentExecutionStepStatus.RECOVERY_PENDING,
+                AgentExecutionStepStatus.PREPARED,
+                AgentExecutionStepStatus.AWAITING_APPROVAL,
+                AgentExecutionStepStatus.APPROVED,
+                AgentExecutionStepStatus.EXECUTING,
+                AgentExecutionStepStatus.INTERRUPTED,
+                AgentExecutionStepStatus.LEASE_EXPIRED,
+                AgentExecutionStepStatus.CANCELLED
+            )
+        }
+    }
+
+    suspend fun hasConfirmedExternalFailure(runId: String): Boolean {
+        val page = listSteps(runId, MAX_PAGE_SIZE)
+        if (page.size == MAX_PAGE_SIZE) return true
+        return page.any { it.status == AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE }
+    }
+
     /** Returns the immutable owner/run record needed to validate a recovered checkpoint. */
     suspend fun getRun(runId: String): AgentRun? = null
 
