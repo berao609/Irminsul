@@ -650,6 +650,12 @@ class RoomAgentRepositoryTest {
             "A valid checkpoint after the first page must retain its exact unique identity.",
             repository.hasUniqueStepIdentity(requireNotNull(target))
         )
+        assertFalse(
+            "A mismatched call identity must never pass checkpoint identity validation.",
+            repository.hasUniqueStepIdentity(requireNotNull(target).copy(
+                toolCallId = "different-call-identity"
+            ))
+        )
     }
 
     @Test
