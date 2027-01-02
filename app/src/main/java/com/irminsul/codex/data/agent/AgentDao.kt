@@ -268,29 +268,8 @@ interface AgentDao {
         toolCallId: String
     ): AgentExecutionStepRecord?
 
-    @Query("SELECT MAX(sequence) FROM agent_execution_steps WHERE runId = :runId")
-    suspend fun getMaxExecutionStepSequence(runId: String): Int?
-
-    @Query("""
-        SELECT EXISTS(
-            SELECT 1 FROM agent_execution_steps
-            WHERE runId = :runId
-              AND status IN (
-                  'OUTCOME_UNKNOWN', 'RECOVERY_PENDING', 'PREPARED',
-                  'AWAITING_APPROVAL', 'APPROVED', 'EXECUTING',
-                  'INTERRUPTED', 'LEASE_EXPIRED', 'CANCELLED'
-              )
-        )
-    """)
-    suspend fun hasUnresolvedExecutionStep(runId: String): Boolean
-
-    @Query("""
-        SELECT EXISTS(
-            SELECT 1 FROM agent_execution_steps
-            WHERE runId = :runId AND status = 'OUTCOME_CONFIRMED_FAILURE'
-        )
-    """)
-    suspend fun hasConfirmedExternalFailure(runId: String): Boolean
+    @Query("SELECT * FROM agent_execution_steps WHERE runId = :runId ORDER BY sequence DESC LIMIT 1")
+    suspend fun getLastExecutionStep(runId: String): AgentExecutionStepRecord?
 
     @Query("""
         SELECT * FROM agent_execution_steps
