@@ -721,15 +721,8 @@ class AssistantConversationServiceImpl(
                         }
                         return@forEach
                     }
-                    val steps = journal.listSteps(candidate.id, AgentExecutionJournal.MAX_PAGE_SIZE)
-                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING || steps.any {
-                        it.status in setOf(
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED,
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL,
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED,
-                            com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING
-                        )
-                    }
+                    val needsRecovery = candidate.status == AgentRunStatus.RUNNING ||
+                        journal.hasRecoverableCheckpoint(candidate.id)
                     if (!needsRecovery) return@forEach
                     val lease = ownership.claimRunOwnership(
                         candidate.id,
@@ -868,27 +861,14 @@ class AssistantConversationServiceImpl(
         // success. If the journal cannot be inspected, fail closed rather than report
         // a completed run whose side-effect state is unknown.
         val unresolvedEffect = try {
-            executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
-                ?.any { step ->
-                    step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_UNKNOWN ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.RECOVERY_PENDING ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.PREPARED ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.AWAITING_APPROVAL ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.APPROVED ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.EXECUTING ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.INTERRUPTED ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.LEASE_EXPIRED ||
-                        step.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.CANCELLED
-                } ?: false
+            executionJournal?.hasUnresolvedCheckpoint(run.id) ?: false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             true
         }
         val confirmedExternalFailure = try {
-            executionJournal?.listSteps(run.id, AgentExecutionJournal.MAX_PAGE_SIZE)
-                ?.any { it.status == com.irminsul.codex.domain.agent.AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE }
-                ?: false
+            executionJournal?.hasConfirmedExternalFailure(run.id) ?: false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
