@@ -4275,3 +4275,19 @@ The following safeguards were accepted before expanding the multi-model speciali
 - Updated the Room integration regression to renew the cancelled run's lease before persisting and applying the reconciliation receipt. Updated coordinator test time evidence to remain monotonic.
 - Commits: `292cf7e734fcf7ca89032aa260b3d24d9340a732`, `b5042e99047b6c13812ac5c711ed16a477b2f5d4`, `ee9100beea7ea7b011c71ba49fbbfe2f367a302b`.
 - Latest PR head: `ee9100beea7ea7b011c71ba49fbbfe2f367a302b`. Exact-head workflows are pending; no pass is claimed.
+
+
+
+## Exact-head CI verification — 2027-01-02
+
+- Canonical main: `8351a318d4be91f55baa63495d529f2d2cbd8dd5`.
+- PR #132 branch: `integration/unified-ai-workspace-backend`.
+- Exact verified PR head: `5553c8aa59fda3056430016bb2b85c73d06a965c`.
+- Build Debug APK: PASS — [run 53148997859](https://github.com/berao609/Irminsul/actions/runs/53148997859). Android lint, unit tests, Android 17 API 37.2 emulator instrumentation, Debug APK packaging, signature verification, and artifact upload passed.
+- Backend Service: PASS — [run 53148997837](https://github.com/berao609/Irminsul/actions/runs/53148997837). Backend tests and container image build passed.
+- Rust Backend: PASS — [run 53148997888](https://github.com/berao609/Irminsul/actions/runs/53148997888). Rust tests passed.
+- CodeQL Advanced: PASS — [run 53148997852](https://github.com/berao609/Irminsul/actions/runs/53148997852). Python, Java/Kotlin, and GitHub Actions analyses passed.
+- This supersedes the pending exact-head statements above for the code at `5553c8aa59fda3056430016bb2b85c73d06a965c`. Earlier SHAs retain their own historical results.
+- Evidence boundary: the process-kill harness and instrumentation ran in the GitHub-hosted Android emulator. This does not qualify a physical handset, physical local SAF provider, cloud-backed DocumentsProvider, or live MCP transport.
+- The durable rename/delete receipt implementation remains subject to physical local/cloud provider qualification. Unknown post-dispatch outcomes remain non-replayable; no atomicity guarantee is claimed for SAF providers.
+- Next acceptance priority: qualify provider-specific receipt/readback behavior on physical local and cloud-backed SAF providers, while continuing independent source-level recovery and authorization audits. Do not expose destructive rename/delete as Assistant tools.
