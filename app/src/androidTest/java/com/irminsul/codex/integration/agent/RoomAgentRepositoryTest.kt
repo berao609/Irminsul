@@ -682,7 +682,11 @@ class RoomAgentRepositoryTest {
                 status = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
                     AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
                 else AgentExecutionStepStatus.SUCCEEDED,
-                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                effectAdapterId = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
+                    "test.confirmed-failure.adapter"
+                else null,
+                effectAdapterVersion = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE) "1" else null
             )
             repository.createStep(step)
             if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE) target = step
