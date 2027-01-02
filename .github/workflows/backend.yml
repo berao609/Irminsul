@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: ["main", "feature/**", "fix/**"]
+    branches: ["main", "integration/**", "feature/**", "fix/**"]
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
@@ -38,15 +38,23 @@ jobs:
         working-directory: backend
         run: python -m pip install -e ".[test]"
       - name: Run backend tests
+        id: backend_tests
+        continue-on-error: true
         working-directory: backend
         run: python -m pytest
       - name: Compile backend source
+        id: compile_backend
+        continue-on-error: true
         working-directory: backend
         run: python -m compileall -q irminsul_backend
       - name: Build backend container image
+        id: docker_build
+        continue-on-error: true
         working-directory: backend
         run: docker build --tag irminsul-automation-service:test .
       - name: Validate Compose configuration
+        id: compose_validate
+        continue-on-error: true
         working-directory: backend
         env:
           IRMINSUL_PAIRING_SECRET: ci-pairing-secret
@@ -55,3 +63,21 @@ jobs:
           IRMINSUL_AI_API_KEY: ci-provider-key
           IRMINSUL_AI_MODEL: ci-test-model
         run: docker compose config --quiet
+
+      - name: Aggregate backend validation results
+        if: always()
+        env:
+          TESTS: ${{ steps.backend_tests.outcome }}
+          COMPILE: ${{ steps.compile_backend.outcome }}
+          DOCKER: ${{ steps.docker_build.outcome }}
+          COMPOSE: ${{ steps.compose_validate.outcome }}
+        run: |
+          failed=0
+          for result in "$TESTS" "$COMPILE" "$DOCKER" "$COMPOSE"; do
+            printf 'Validation result: %s\n' "$result"
+            if [[ "$result" != "success" ]]; then failed=1; fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more backend validations failed or did not run."
+            exit 1
+          fi

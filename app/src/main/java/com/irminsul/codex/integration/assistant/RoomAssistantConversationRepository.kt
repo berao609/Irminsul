@@ -196,6 +196,37 @@ class RoomAssistantConversationRepository(
             }
         }
 
+    override suspend fun allMessagesForSemanticIndex(
+        pageSize: Int
+    ): List<StoredAssistantConversationMessage> = withContext(ioDispatcher) {
+        require(pageSize in 1..AssistantConversationRepository.MAX_SEMANTIC_INDEX_PAGE_SIZE)
+        val titles = mutableMapOf<String, String>()
+        dao.getAllMessagesPaged(pageSize).mapNotNull { row ->
+            val title = titles[row.conversationId] ?: run {
+                val conversation = dao.getConversation(row.conversationId)
+                    ?: throw SecurityException("Conversation disappeared during semantic-index scan.")
+                val metadata = cipher.decryptConversation(
+                    conversation.id,
+                    conversation.encryptedMetadata
+                )
+                if (metadata.createdAtEpochMillis != conversation.createdAtEpochMillis) {
+                    throw SecurityException("Conversation metadata failed integrity validation.")
+                }
+                metadata.title.also { titles[row.conversationId] = it }
+            }
+            val message = cipher.decryptMessage(
+                row.conversationId, row.id, row.sequence, row.encryptedPayload
+            )
+            if (message.createdAtEpochMillis != row.createdAtEpochMillis) {
+                throw SecurityException("Conversation message metadata failed integrity validation.")
+            }
+            if (message.state != StoredAssistantMessageState.COMPLETE ||
+                message.role == StoredAssistantMessageRole.TOOL_ACTIVITY
+            ) return@mapNotNull null
+            StoredAssistantConversationMessage(row.conversationId, title, message)
+        }
+    }
+
     override suspend fun findMessage(messageId: String): StoredAssistantConversationMessage? =
         withContext(ioDispatcher) {
             val row = dao.getMessageById(messageId) ?: return@withContext null

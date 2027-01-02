@@ -1,0 +1,72 @@
+name: Rust Backend
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: ["main", "integration/**", "architecture/**", "feat/**", "feature/**", "fix/**"]
+    paths:
+      - "backend/rust/**"
+      - ".github/workflows/rust-backend.yml"
+  pull_request:
+    branches: ["main", "architecture/**"]
+    paths:
+      - "backend/rust/**"
+      - ".github/workflows/rust-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      - name: Verify formatting
+        id: fmt
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        id: clippy
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        id: tests
+        continue-on-error: true
+        run: cargo test --workspace --all-targets --locked
+
+      - name: Aggregate Rust validation results
+        if: always()
+        env:
+          FORMAT: ${{ steps.fmt.outcome }}
+          CLIPPY: ${{ steps.clippy.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          failed=0
+          for result in "$FORMAT" "$CLIPPY" "$TESTS"; do
+            printf 'Validation result: %s\n' "$result"
+            if [[ "$result" != "success" ]]; then failed=1; fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more Rust validations failed or did not run."
+            exit 1
+          fi

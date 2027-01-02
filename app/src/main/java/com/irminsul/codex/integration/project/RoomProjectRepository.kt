@@ -6,6 +6,8 @@ import com.irminsul.codex.integration.security.ProjectCipher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 class RoomProjectRepository(
     private val dao: ProjectDao,
@@ -49,6 +51,140 @@ class RoomProjectRepository(
         check(dao.updateTask(task.toRecord()) == 1) { "Project task '${task.id}' no longer exists." }
     }
 
+    override suspend fun updateTaskStatusIdempotently(
+        task: ProjectTask,
+        expectedUpdatedAtEpochMillis: Long,
+        expectedBeforeStatus: ProjectTaskStatus,
+        expectedBeforeCompletedAtEpochMillis: Long?,
+        idempotencyKey: String
+    ): Boolean = withContext(ioDispatcher) {
+        require(idempotencyKey.isNotBlank())
+        require(task.updatedAtEpochMillis > expectedUpdatedAtEpochMillis) {
+            "A task-status mutation must advance the task revision."
+        }
+        val receipt = TaskStatusOperationReceipt(
+            idempotencyKey, task.id, expectedUpdatedAtEpochMillis, task.status.name,
+            task.updatedAtEpochMillis
+        )
+        dao.getTaskStatusReceipt(idempotencyKey)?.let { prior ->
+            if (prior.taskId != receipt.taskId ||
+                prior.expectedUpdatedAtEpochMillis != receipt.expectedUpdatedAtEpochMillis ||
+                prior.requestedStatus != receipt.requestedStatus
+            ) return@withContext false
+            val currentTask = dao.getTask(task.id)?.let(cipher::decryptTask) ?: return@withContext false
+            val expectedReplay = task.copy(
+                completedAtEpochMillis = if (task.status == ProjectTaskStatus.COMPLETED) {
+                    prior.resultingUpdatedAtEpochMillis
+                } else null,
+                updatedAtEpochMillis = prior.resultingUpdatedAtEpochMillis
+            )
+            return@withContext currentTask == expectedReplay
+        }
+
+        val currentRecord = dao.getTask(task.id) ?: throw ProjectTaskNotFoundException(task.id)
+        val current = cipher.decryptTask(currentRecord)
+        val expectedBefore = task.copy(
+            status = expectedBeforeStatus,
+            completedAtEpochMillis = expectedBeforeCompletedAtEpochMillis,
+            updatedAtEpochMillis = expectedUpdatedAtEpochMillis
+        )
+        if (current != expectedBefore) return@withContext false
+        dao.applyTaskStatusUpdate(
+            receipt,
+            expectedEncryptedPayload = currentRecord.encryptedPayload,
+            encryptedPayload = cipher.encryptTask(task)
+        )
+    }
+
+    override suspend fun checkTaskStatusUndoReceipt(request: TaskStatusUndoRequest): TaskStatusUndoResult? = withContext(ioDispatcher) {
+        dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
+            if (undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+    }
+
+    override suspend fun undoTaskStatusMutation(request: TaskStatusUndoRequest): TaskStatusUndoResult = withContext(ioDispatcher) {
+        val expected = request.expectedPostMutation
+        val restore = request.restoreBefore
+        val receipt = TaskStatusUndoReceipt(
+            idempotencyKey = request.undoIdempotencyKey,
+            originalOperationKey = request.originalOperationKey,
+            taskId = expected.id,
+            originalBeforeRevisionEpochMillis = request.originalBeforeRevisionEpochMillis,
+            expectedPostRevision = expected.updatedAtEpochMillis,
+            encryptedRequestFingerprint = cipher.encryptTaskUndoFingerprint(
+                request.undoIdempotencyKey, undoRequestFingerprint(request)
+            ),
+            resultingUpdatedAtEpochMillis = restore.updatedAtEpochMillis
+        )
+        val originalReceipt = dao.getTaskStatusReceipt(request.originalOperationKey)
+            ?: return@withContext TaskStatusUndoResult.CONFLICT
+        if (originalReceipt.taskId != expected.id ||
+            originalReceipt.expectedUpdatedAtEpochMillis != request.originalBeforeRevisionEpochMillis ||
+            originalReceipt.requestedStatus != expected.status.name ||
+            originalReceipt.resultingUpdatedAtEpochMillis != expected.updatedAtEpochMillis
+        ) return@withContext TaskStatusUndoResult.CONFLICT
+        dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)?.let { prior ->
+            return@withContext if (undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+        val currentRecord = dao.getTask(expected.id) ?: return@withContext TaskStatusUndoResult.CONFLICT
+        val current = cipher.decryptTask(currentRecord)
+        if (current != expected) return@withContext TaskStatusUndoResult.CONFLICT
+        if (current.projectId != restore.projectId || current.parentTaskId != restore.parentTaskId) {
+            return@withContext TaskStatusUndoResult.CONFLICT
+        }
+        try {
+            val applied = dao.applyTaskStatusUndo(
+                receipt,
+                expectedPostEncryptedPayload = currentRecord.encryptedPayload,
+                restoreEncryptedPayload = cipher.encryptTask(restore)
+            )
+            if (applied) TaskStatusUndoResult.APPLIED else {
+                val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
+                if (prior != null && undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IllegalStateException) {
+            val prior = dao.getTaskStatusUndoReceipt(request.undoIdempotencyKey)
+            if (prior != null && undoReceiptMatches(prior, request)) TaskStatusUndoResult.ALREADY_APPLIED else TaskStatusUndoResult.CONFLICT
+        }
+    }
+
+    private fun undoReceiptMatches(receipt: TaskStatusUndoReceipt, request: TaskStatusUndoRequest): Boolean {
+        if (receipt.idempotencyKey != request.undoIdempotencyKey ||
+            receipt.originalOperationKey != request.originalOperationKey ||
+            receipt.taskId != request.expectedPostMutation.id ||
+            receipt.originalBeforeRevisionEpochMillis != request.originalBeforeRevisionEpochMillis ||
+            receipt.expectedPostRevision != request.expectedPostMutation.updatedAtEpochMillis ||
+            receipt.resultingUpdatedAtEpochMillis != request.restoreBefore.updatedAtEpochMillis
+        ) return false
+        return try {
+            cipher.decryptTaskUndoFingerprint(request.undoIdempotencyKey, receipt.encryptedRequestFingerprint) ==
+                undoRequestFingerprint(request)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun undoRequestFingerprint(request: TaskStatusUndoRequest): String {
+        fun fields(task: ProjectTask) = listOf(
+            task.id, task.projectId, task.parentTaskId, task.title, task.description,
+            task.status.name, task.priority.name, task.dueAtEpochMillis?.toString(),
+            task.completedAtEpochMillis?.toString(), task.createdAtEpochMillis.toString(),
+            task.updatedAtEpochMillis.toString()
+        )
+        val values = listOf(request.originalOperationKey, request.originalBeforeRevisionEpochMillis.toString()) +
+            fields(request.expectedPostMutation) + fields(request.restoreBefore)
+        val canonical = buildString {
+            values.forEach { value ->
+                append(value?.length ?: -1).append(':').append(value.orEmpty()).append(';')
+            }
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
     override suspend fun getTask(id: String): ProjectTask? = withContext(ioDispatcher) {
         dao.getTask(id)?.let(cipher::decryptTask)
     }
@@ -58,6 +194,14 @@ class RoomProjectRepository(
             require(limit in 1..ProjectRepository.MAX_PAGE_SIZE)
             dao.tasksForProject(projectId, limit).map(cipher::decryptTask)
         }
+
+    override suspend fun allForSemanticIndex(
+        pageSize: Int
+    ): Pair<List<Project>, List<ProjectTask>> = withContext(ioDispatcher) {
+        require(pageSize in 1..ProjectRepository.MAX_PAGE_SIZE)
+        val (projects, tasks) = dao.getProjectTaskSnapshotPaged(pageSize)
+        projects.map(cipher::decryptProject) to tasks.map(cipher::decryptTask)
+    }
 
     override suspend fun deleteTask(id: String) = withContext(ioDispatcher) {
         dao.deleteTask(id); Unit

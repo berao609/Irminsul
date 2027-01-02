@@ -62,6 +62,13 @@ class RoomMemoryRepository(
         memoryDao.getAllRecordsWithRevisions().map { it.toDomain(memoryCipher) }
     }
 
+    override suspend fun exportAllPaged(pageSize: Int): List<MemoryRecord> = withContext(ioDispatcher) {
+        require(pageSize in 1..MemoryRepository.MAX_PAGE_SIZE) {
+            "Page size must be between 1 and ${MemoryRepository.MAX_PAGE_SIZE}."
+        }
+        memoryDao.getAllRecordsInPages(pageSize).map { it.toDomain(memoryCipher) }
+    }
+
     override suspend fun importAll(records: List<MemoryRecord>) = withContext(ioDispatcher) {
         require(records.map { it.id }.distinct().size == records.size) {
             "Import contains duplicate memory IDs."

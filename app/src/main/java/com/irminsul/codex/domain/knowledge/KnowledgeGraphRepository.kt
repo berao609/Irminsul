@@ -27,6 +27,19 @@ interface KnowledgeGraphRepository {
 
     suspend fun recentRelationships(limit: Int = DEFAULT_PAGE_SIZE): List<KnowledgeRelationship>
 
+    /** Complete, consistent graph snapshot for derived indexing. */
+    suspend fun allForSemanticIndex(
+        pageSize: Int = MAX_PAGE_SIZE
+    ): Pair<List<KnowledgeEntity>, List<KnowledgeRelationship>> {
+        require(pageSize in 1..MAX_PAGE_SIZE)
+        val entities = recentEntities(pageSize)
+        val relationships = recentRelationships(pageSize)
+        check(entities.size < pageSize && relationships.size < pageSize) {
+            "Knowledge graph implementation does not support complete paged scans."
+        }
+        return entities to relationships
+    }
+
     suspend fun deleteRelationship(id: String)
 
     companion object {

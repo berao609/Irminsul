@@ -7,6 +7,7 @@ import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
 import com.irminsul.codex.domain.assistant.AssistantConversationService
 import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
+import com.irminsul.codex.domain.assistant.AssistantMcpCredentialStore
 import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
 import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
 import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
@@ -72,6 +73,49 @@ class AssistantChatViewModelRevocationTest {
         }
     }
 
+    @Test
+    fun replacingMcpCredentialCancelsTheActiveTurnAndDisconnectsOldSession() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val server = AssistantMcpServerConfiguration.create(
+                serverId = "research",
+                displayName = "Research",
+                endpoint = "https://example.org/mcp",
+                enabled = true
+            )
+            val grants = RecordingGrantRepository(mcpGrant())
+            val servers = RecordingServerRepository(server)
+            val transport = RecordingMcpTransport()
+            val credentials = RecordingCredentialStore()
+            val service = BlockingConversationService()
+            val viewModel = AssistantChatViewModel(
+                conversationService = service,
+                capabilityGrantRepository = grants,
+                mcpServerRepository = servers,
+                mcpCredentialStore = credentials,
+                mcpServerTransport = transport
+            )
+
+            runCurrent()
+            viewModel.updateDraft("Use the research capability")
+            viewModel.send()
+            service.started.await()
+            assertTrue(viewModel.uiState.value.isSending)
+
+            viewModel.saveMcpCredential("research", "replacement-token")
+            runCurrent()
+
+            assertTrue("Credential replacement must cancel the active turn.", service.cancelled)
+            assertEquals(1, transport.disconnectCount)
+            assertEquals("mcp.research", credentials.savedReference)
+            assertEquals("replacement-token", credentials.savedToken)
+            assertEquals("mcp.research", servers.configuration.credentialReference)
+            assertFalse(viewModel.uiState.value.isSending)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class BlockingConversationService : AssistantConversationService {
         val started = CompletableDeferred<Unit>()
         var cancelled = false
@@ -128,6 +172,24 @@ class AssistantChatViewModelRevocationTest {
         }
         override suspend fun delete(serverId: String) {
             if (configuration.serverId == serverId) configuration = configuration.copy(enabled = false)
+        }
+    }
+
+    private class RecordingCredentialStore : AssistantMcpCredentialStore {
+        var savedReference: String? = null
+        var savedToken: String? = null
+        override fun save(reference: String, bearerToken: String) {
+            savedReference = reference
+            savedToken = bearerToken
+        }
+        override fun resolve(reference: String): String? =
+            savedToken.takeIf { reference == savedReference }
+        override fun hasCredential(reference: String): Boolean = reference == savedReference && savedToken != null
+        override fun delete(reference: String) {
+            if (reference == savedReference) {
+                savedReference = null
+                savedToken = null
+            }
         }
     }
 

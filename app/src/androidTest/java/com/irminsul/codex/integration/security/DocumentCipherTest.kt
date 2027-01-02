@@ -43,6 +43,46 @@ class DocumentCipherTest {
     }
 
     @Test
+    fun encryptedLibraryRoundTripPreservesImageOcrRegionProvenance() {
+        val document = DocumentRecord(
+            id = "image-ocr-cipher-test",
+            title = "lecture-slide.png",
+            mediaType = "image/png",
+            sourceUri = "content://private-provider/image/secret",
+            importedAtEpochMillis = 200,
+            originalByteCount = 2048,
+            passages = listOf(
+                DocumentPassage(
+                    ordinal = 0,
+                    text = "The derivative of x squared is two x.",
+                    semanticRole = "text",
+                    sourceSelector = "region:rendered-pixel:10,20,110,80@1024x768",
+                    recognitionConfidence = 0.87
+                )
+            ),
+            extractionState = "COMPLETE",
+            extractionHandler = "android.mlkit.image-ocr",
+            extractionVersion = "2",
+            sourceRevision = "d".repeat(64)
+        )
+        val encrypted = cipher.encrypt(document)
+
+        assertFalse(encrypted.contains(document.passages.single().sourceSelector!!))
+        assertEquals(document, cipher.decrypt(document.id, document.importedAtEpochMillis, encrypted))
+    }
+
+
+    @Test
+    fun invalidRecognitionConfidenceIsRejected() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            DocumentPassage(ordinal = 0, text = "OCR", recognitionConfidence = Double.NaN)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            DocumentPassage(ordinal = 0, text = "OCR", recognitionConfidence = 1.01)
+        }
+    }
+
+    @Test
     fun authenticatedPayloadCannotBeMovedToAnotherDocumentId() {
         val document = sampleDocument()
         val encrypted = cipher.encrypt(document)
@@ -72,6 +112,20 @@ class DocumentCipherTest {
         sourceUri = "content://private-provider/document/secret",
         importedAtEpochMillis = 100,
         originalByteCount = 80,
-        passages = listOf(DocumentPassage(0, "Sensitive imported document content"))
+        passages = listOf(
+            DocumentPassage(
+                ordinal = 0,
+                text = "Sensitive imported document content",
+                page = 7,
+                semanticRole = "equation",
+                latex = "x^2 + y^2 = z^2",
+                sourceSelector = "word/document.xml:p[7]"
+            )
+        ),
+        extractionState = "PARTIAL",
+        extractionHandler = "android.pdf-text",
+        extractionVersion = "3",
+        sourceRevision = "c".repeat(64),
+        extractionWarnings = listOf("A page could not be decoded.")
     )
 }

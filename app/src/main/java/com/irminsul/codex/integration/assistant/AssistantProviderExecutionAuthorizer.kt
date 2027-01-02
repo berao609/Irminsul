@@ -23,12 +23,14 @@ class AssistantProviderExecutionAuthorizer(
         if (!settingsStore.hasCurrentConsent(configuration)) {
             return@withContext AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
         }
-        val apiKey = try {
-            credentialStore.getApiKey(configuration.providerId)
+        // Read the decrypted credential and its opaque generation under the store's
+        // single lock. Separate key/generation reads could observe different rotations.
+        val credential = try {
+            credentialStore.getCredentialSnapshot(configuration.providerId)
         } catch (_: Exception) {
             return@withContext AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.CREDENTIAL_UNAVAILABLE)
         }
-        if (apiKey.isNullOrBlank()) {
+        if (credential == null || credential.first.isBlank() || credential.second.isBlank()) {
             return@withContext AssistantExecutionAuthorization.Blocked(AssistantExecutionBlockReason.API_KEY_MISSING)
         }
         AssistantExecutionAuthorization.Allowed

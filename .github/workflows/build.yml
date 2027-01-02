@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [ "main", "engineering/**", "feature/**", "fix/**" ]
+    branches: [ "main", "integration/**", "engineering/**", "feature/**", "fix/**" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -16,6 +16,9 @@ permissions:
 
 jobs:
   build:
+    # Allow slow software-emulated Android runs, but never leave a runner
+    # consuming minutes indefinitely when the emulator or test process hangs.
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -163,10 +166,14 @@ jobs:
           echo "Android instrumentation tests required: $run_instrumentation_tests"
 
       - name: Run Android Lint
+        id: android_lint
+        continue-on-error: true
         run: ./gradlew lintDebug --no-daemon
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        id: android_unit_tests
+        continue-on-error: true
+        run: ./gradlew testDebugUnitTest --no-daemon --info
 
       - name: Enable KVM for Android emulator when available
         if: steps.instrumentation_tests.outputs.run == 'true'
@@ -225,6 +232,8 @@ jobs:
           fi
 
       - name: Run Android instrumentation tests on Android 17 API 37.2
+        id: android_instrumentation
+        continue-on-error: true
         if: steps.instrumentation_tests.outputs.run == 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
@@ -240,17 +249,25 @@ jobs:
           profile: pixel_2
           ram-size: 4096M
           disable-linux-hw-accel: ${{ steps.kvm.outputs.available != 'true' }}
-          script: ./gradlew connectedDebugAndroidTest --no-daemon
+          # Keep instrumentation within 50 minutes so diagnostics, APK build,
+          # signing, and artifact upload can finish inside the 60-minute job cap.
+          # The job timeout remains the hard upper bound for every workflow step.
+          script: timeout --signal=TERM --kill-after=2m 50m bash .github/scripts/run-android-process-kill-acceptance.sh
 
       - name: Build Debug APK
+        id: apk_build
+        continue-on-error: true
         env:
           DEBUG_KEYSTORE_PATH: ${{ steps.debug_signing.outputs.keystore_path }}
           DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
           DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
           DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew verifyDebugLatexNativePackaging --no-daemon
 
       - name: Verify Debug APK signature
+        id: apk_signature
+        continue-on-error: true
+        if: always() && steps.apk_build.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -272,6 +289,9 @@ jobs:
           "$apksigner_path" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Debug APK
+        id: apk_upload
+        continue-on-error: true
+        if: always() && steps.apk_signature.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ${{ steps.app_version.outputs.artifact_name }}
@@ -282,3 +302,37 @@ jobs:
       - name: Remove temporary Debug keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/irminsul-debug.jks"
+
+      - name: Aggregate Android validation results
+        if: always()
+        env:
+          LINT: ${{ steps.android_lint.outcome }}
+          UNIT_TESTS: ${{ steps.android_unit_tests.outcome }}
+          INSTRUMENTATION: ${{ steps.android_instrumentation.outcome }}
+          INSTRUMENTATION_REQUIRED: ${{ steps.instrumentation_tests.outputs.run }}
+          APK_BUILD: ${{ steps.apk_build.outcome }}
+          APK_SIGNATURE: ${{ steps.apk_signature.outcome }}
+          APK_UPLOAD: ${{ steps.apk_upload.outcome }}
+        run: |
+          failed=0
+          report() {
+            local name="$1" result="$2" optional="${3:-false}"
+            printf '%s: %s\n' "$name" "$result"
+            if [[ "$result" != "success" && ! ( "$optional" == "true" && "$result" == "skipped" ) ]]; then
+              failed=1
+            fi
+          }
+          report "Android lint" "$LINT"
+          report "Android unit tests" "$UNIT_TESTS"
+          if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
+            report "Android instrumentation" "$INSTRUMENTATION"
+          else
+            report "Android instrumentation" "$INSTRUMENTATION" true
+          fi
+          report "APK build" "$APK_BUILD"
+          report "APK signature" "$APK_SIGNATURE" true
+          report "APK upload" "$APK_UPLOAD" true
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more Android validations failed, were cancelled, or did not run."
+            exit 1
+          fi

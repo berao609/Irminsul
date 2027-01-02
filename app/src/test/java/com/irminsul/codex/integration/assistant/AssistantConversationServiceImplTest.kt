@@ -1,9 +1,28 @@
 package com.irminsul.codex.integration.assistant
 
+import com.irminsul.codex.domain.agent.AgentProfile
+import com.irminsul.codex.domain.agent.AgentRepository
+import com.irminsul.codex.domain.agent.AgentRun
+import com.irminsul.codex.domain.agent.AgentRunStatus
+import com.irminsul.codex.domain.agent.AgentRunTransition
+import com.irminsul.codex.domain.agent.AgentExecutionJournal
+import com.irminsul.codex.domain.agent.AgentRunLease
+import com.irminsul.codex.domain.agent.AgentRunOwnershipRepository
+import com.irminsul.codex.domain.agent.ExpiredAgentRunOwnership
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExecutionStepTransition
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStepStatus
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrant
 import com.irminsul.codex.domain.assistant.AssistantCapabilityGrantRepository
 import com.irminsul.codex.domain.assistant.AssistantCapabilityPermission
 import com.irminsul.codex.domain.assistant.AssistantTransportFactory
+import com.irminsul.codex.domain.assistant.AssistantMcpServerConfiguration
+import com.irminsul.codex.domain.assistant.AssistantMcpServerRepository
+import com.irminsul.codex.domain.assistant.AssistantMcpServerTransport
+import com.irminsul.codex.domain.assistant.AssistantMcpConnectionResult
+import com.irminsul.codex.domain.assistant.AssistantMcpRemoteTool
+import com.irminsul.codex.domain.assistant.AssistantMcpToolResult
 
 import com.irminsul.codex.domain.assistant.AssistantConversationMessage
 import com.irminsul.codex.domain.assistant.AssistantConversationResult
@@ -61,17 +80,70 @@ import com.irminsul.codex.domain.retrieval.RetrievalService
 import com.irminsul.codex.domain.retrieval.RetrievalSource
 import com.irminsul.codex.domain.retrieval.RetrievalSourceOutcome
 import com.irminsul.codex.domain.retrieval.RetrievalSourceState
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import com.irminsul.codex.integration.retrieval.ProjectRetrievalProvider
 import com.irminsul.codex.integration.retrieval.DocumentRetrievalProvider
 import com.irminsul.codex.integration.retrieval.ConversationRetrievalProvider
 import com.irminsul.codex.integration.retrieval.VaultRetrievalProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantConversationServiceImplTest {
+
+    @Test
+    fun providerCannotMakeFabricatedCitationLookVerified() = runTest {
+        val service = createService { _ ->
+            AssistantTransportResult.Success(
+                AssistantTransportResponse(
+                    AssistantConversationMessage.Assistant("Unsupported claim [source:fabricated-id]."),
+                    AssistantTransportFinishReason.COMPLETED
+                )
+            )
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Answer without local sources")),
+            includeRelevantLocalMemory = false
+        )
+
+        val answer = (result as AssistantConversationResult.Success).messages
+            .filterIsInstance<AssistantConversationMessage.Assistant>()
+            .single().text
+        assertEquals("Unsupported claim [unverified citation].", answer)
+    }
+
+    @Test
+    fun chatFinalizationUsesLeaseRenewedDuringLongProviderWait() = runTest {
+        val clock = MutableClock(1_000L)
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var executionJournal: FakeAgentExecutionJournal
+        val service = createService(
+            clock = clock,
+            onPersistenceCreated = { agents, journal ->
+                agentRepository = agents
+                executionJournal = journal
+            }
+        ) {
+            clock.nowEpochMillis = 21_000L
+            delay(21_000L)
+            success()
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Wait for a long-running provider response.")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val run = agentRepository.listRuns(agentId = null, limit = 10).single()
+        assertEquals(AgentRunStatus.COMPLETED, run.status)
+        assertEquals(2, executionJournal.ownedRunUpdateCountsByRun[run.id])
+    }
 
     @Test
     fun capabilityGrantIsReloadedForEveryAssistantTurnAndRevocationTakesEffect() = runTest {
@@ -101,6 +173,74 @@ class AssistantConversationServiceImplTest {
 
         assertEquals(listOf(true, false), toolAvailability)
         assertEquals(2, grants.loadCount)
+    }
+
+    @Test
+    fun disablingMcpServerAfterToolDiscoveryBlocksThePendingCall() = runTest {
+        val configuration = AssistantMcpServerConfiguration.create(
+            serverId = "research",
+            displayName = "Research",
+            endpoint = "https://mcp.example.com/v1",
+            enabled = true
+        )
+        val servers = FakeMcpServerRepository(configuration)
+        val mcpTransport = FakeMcpTransport()
+        val grants = FakeCapabilityGrantRepository(
+            AssistantCapabilityGrant(
+                capabilityId = "mcp.research",
+                manifestVersion = "1",
+                permissions = setOf(
+                    AssistantCapabilityPermission.NETWORK_ACCESS,
+                    AssistantCapabilityPermission.EXTERNAL_SIDE_EFFECT
+                )
+            )
+        )
+        val call = com.irminsul.codex.domain.assistant.AssistantToolCall(
+            callId = "mcp-disabled-call",
+            toolId = "mcp.research.update_record",
+            arguments = StructuredData.ObjectValue(emptyMap())
+        )
+        var round = 0
+        val service = createService(
+            capabilityGrantRepository = grants,
+            mcpServerRepository = servers,
+            mcpServerTransport = mcpTransport
+        ) { request ->
+            round++
+            if (round == 1) {
+                assertTrue(request.tools.any { it.id == call.toolId })
+                servers.configuration = configuration.copy(enabled = false)
+                AssistantTransportResult.Success(
+                    AssistantTransportResponse(
+                        AssistantConversationMessage.Assistant(toolCalls = listOf(call)),
+                        AssistantTransportFinishReason.TOOL_CALLS
+                    )
+                )
+            } else {
+                val result = request.messages.last() as AssistantConversationMessage.ToolResult
+                assertEquals(AssistantToolDispatchStatus.EXECUTION_FAILED, result.outcome.status)
+                assertEquals(0, mcpTransport.calls)
+                success()
+            }
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Update the remote record")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = false,
+            includeRelevantConversations = false,
+            includeRelevantVault = false
+        ) { proposed, _ ->
+            assertEquals(call, proposed)
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                call.callId, call.arguments
+            )
+        }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, mcpTransport.calls)
     }
 
     @Test
@@ -150,6 +290,209 @@ class AssistantConversationServiceImplTest {
         }
 
         assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(projects.projects.isEmpty())
+    }
+
+    @Test
+    fun recoveredCoreMutationIsDeniedWhenGrantIsRevokedDuringFreshApproval() = runTest {
+        val projects = RecordingProjectRepository()
+        val grants = FakeCapabilityGrantRepository(coreGrant())
+        lateinit var seededJournal: FakeAgentExecutionJournal
+        val stepId = "recovery-revocation-step"
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = grants,
+            onPersistenceCreated = { repository, journal ->
+                seededJournal = journal
+                val queued = AgentRun(
+                    id = "recovery-revocation-run",
+                    agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                    prompt = "Recover the interrupted project creation.",
+                    status = AgentRunStatus.QUEUED,
+                    createdAtEpochMillis = 1L
+                )
+                repository.createRun(queued)
+                val running = queued.copy(
+                    status = AgentRunStatus.RUNNING,
+                    startedAtEpochMillis = 2L
+                )
+                repository.updateRun(running)
+                val owner = journal.claimRunOwnership(
+                    running.id,
+                    "recovery-seed-owner-token-000000",
+                    3L,
+                    60_000L
+                ) ?: error("Could not claim the seeded run.")
+                journal.createStepOwned(
+                    AgentExecutionStep(
+                        id = stepId,
+                        runId = running.id,
+                        sequence = 0,
+                        toolCallId = "recovery-revoked-call",
+                        idempotencyKey = "recovery-revoked-key",
+                        toolName = "project.create",
+                        argumentsJson = """{"name":"Must remain absent"}""",
+                        status = AgentExecutionStepStatus.RECOVERY_PENDING,
+                        failureReason = "The original process stopped before its local write was confirmed.",
+                        retrySafety = AgentExecutionRetrySafety.LOCAL_IDEMPOTENT,
+                        effectAdapterId = "irminsul.project.create",
+                        effectAdapterVersion = "2",
+                        createdAtEpochMillis = 3L,
+                        updatedAtEpochMillis = 3L
+                    ),
+                    owner,
+                    3L
+                )
+                check(journal.releaseRunOwnership(owner, 4L))
+                repository.updateRun(
+                    running.copy(
+                        status = AgentRunStatus.INTERRUPTED,
+                        result = "The original execution was interrupted.",
+                        finishedAtEpochMillis = 5L
+                    )
+                )
+            }
+        ) { _ -> success() }
+
+        val result = service.resumeRecoveredStep(stepId) { call, _ ->
+            grants.revoke("builtin.irminsul-core")
+            com.irminsul.codex.domain.assistant.AssistantToolConfirmation.Approved(
+                call.callId,
+                call.arguments
+            )
+        }
+
+        assertEquals(
+            com.irminsul.codex.domain.assistant.AssistantRecoveryResumeStatus.BLOCKED,
+            result.status
+        )
+        assertTrue("A revoked grant must prevent the recovered project mutation.", projects.projects.isEmpty())
+        assertEquals(AgentExecutionStepStatus.CANCELLED, seededJournal.listSteps("recovery-revocation-run").single().status)
+        assertTrue(result.message.contains("tool capability changed while approval was pending"))
+    }
+
+    @Test
+    fun orphanQueuedChatRunIsInterruptedUnderAnOwnerFencedLease() = runTest {
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var journal: FakeAgentExecutionJournal
+        val orphanId = "orphan-queued-chat-run"
+        val service = createService(
+            onPersistenceCreated = { repository, executionJournal ->
+                agentRepository = repository
+                journal = executionJournal
+                repository.createAgent(
+                    AgentProfile(
+                        id = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                        name = "Assistant Chat",
+                        role = "System-owned lifecycle",
+                        instructions = "Records durable chat runs.",
+                        createdAtEpochMillis = 1L,
+                        updatedAtEpochMillis = 1L
+                    )
+                )
+                repository.createRun(
+                    AgentRun(
+                        id = orphanId,
+                        agentId = AgentProfile.ASSISTANT_CHAT_AGENT_ID,
+                        prompt = "This queued run survived process interruption.",
+                        status = AgentRunStatus.QUEUED,
+                        createdAtEpochMillis = 2L
+                    )
+                )
+            }
+        ) { _ -> success() }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Start a new chat turn.")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val orphan = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID)
+            .single { it.id == orphanId }
+        assertEquals(AgentRunStatus.INTERRUPTED, orphan.status)
+        assertTrue(orphan.result.orEmpty().contains("interrupted before execution began"))
+        assertEquals(
+            "The orphan queued run must be finalized through the fenced ownership repository.",
+            1,
+            journal.ownedRunUpdateCountsByRun[orphanId]
+        )
+        assertEquals(
+            "The current chat must still use owner-fenced RUNNING and terminal transitions.",
+            2,
+            journal.ownedRunUpdateCount - 1
+        )
+    }
+
+    @Test
+    fun assistantRunCannotBeMarkedCompletedWhileToolOutcomeRemainsUnknown() = runTest {
+        lateinit var agentRepository: FakeAgentRepository
+        lateinit var journal: FakeAgentExecutionJournal
+        var ownerFencedUpdatesBeforeProvider = 0
+        val service = createService(
+            onPersistenceCreated = { repository, executionJournal ->
+                agentRepository = repository
+                journal = executionJournal
+                repository.onRunStarted = { run ->
+                    executionJournal.createStep(
+                        AgentExecutionStep(
+                            id = "unknown-effect-step",
+                            runId = run.id,
+                            sequence = 0,
+                            toolCallId = "unknown-effect-call",
+                            idempotencyKey = "${run.id}:0:unknown-effect-call",
+                            toolName = "mcp.external.write",
+                            argumentsJson = "{}",
+                            status = AgentExecutionStepStatus.OUTCOME_UNKNOWN,
+                            failureReason = "Provider response was lost.",
+                            retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED,
+                            createdAtEpochMillis = 10,
+                            updatedAtEpochMillis = 10
+                        )
+                    )
+                }
+            }
+        ) { _ ->
+            ownerFencedUpdatesBeforeProvider = journal.ownedRunUpdateCount
+            success()
+        }
+
+        val result = service.send(
+            listOf(AssistantConversationMessage.User("Check the result")),
+            includeRelevantLocalMemory = false
+        )
+
+        assertTrue(result is AssistantConversationResult.Success)
+        val run = agentRepository.listRuns(AgentProfile.ASSISTANT_CHAT_AGENT_ID).single()
+        assertEquals(AgentRunStatus.FAILED, run.status)
+        assertTrue(run.result.orEmpty().contains("remains unresolved"))
+        assertEquals(AgentExecutionStepStatus.OUTCOME_UNKNOWN, journal.listSteps(run.id).single().status)
+        assertEquals("The run must enter RUNNING under a lease before provider dispatch.", 1, ownerFencedUpdatesBeforeProvider)
+        assertEquals("Both RUNNING and terminal transitions must be owner-fenced.", 2, journal.ownedRunUpdateCount)
+    }
+
+    @Test
+    fun sideEffectingCapabilitiesAreNotExposedWithoutDurableExecutionPersistence() = runTest {
+        val projects = RecordingProjectRepository()
+        var offeredProjectCreate = true
+        val service = createService(
+            projectRepository = projects,
+            enableSharedCapabilityTools = true,
+            capabilityGrantRepository = FakeCapabilityGrantRepository(coreGrant()),
+            provideDurableExecution = false
+        ) { request ->
+            offeredProjectCreate = request.tools.any { it.id == "project.create" }
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Create a project")),
+            includeRelevantLocalMemory = false
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertTrue(!offeredProjectCreate)
         assertTrue(projects.projects.isEmpty())
     }
 
@@ -359,7 +702,7 @@ class AssistantConversationServiceImplTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("document-architecture") }) { request ->
             captured = request
             success()
         }
@@ -377,11 +720,71 @@ class AssistantConversationServiceImplTest {
     }
 
     @Test
+    fun oversizedDocumentSelectionFailsClosedInsteadOfSilentlyUsingFirstFifty() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val selectedIds = (1..51).mapTo(linkedSetOf()) { "document-$it" }
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { selectedIds }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("FAILED", section.state.name)
+        assertTrue(section.message.orEmpty().contains("maximum is 50"))
+    }
+
+    @Test
+    fun optedInDocumentsWithNoExplicitSelectionExplainThatNoLibrarySourceWasShared() = runTest {
+        var captured: AssistantTransportRequest? = null
+        val documents = FakeDocumentRepository()
+        val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { emptySet() }
+        ) { request ->
+            captured = request
+            success()
+        }
+
+        val result = service.sendWithConfirmation(
+            listOf(AssistantConversationMessage.User("Find the selected notes")),
+            includeRelevantLocalMemory = false,
+            includeRelevantKnowledge = false,
+            includeRelevantProjects = false,
+            includeRelevantDocuments = true
+        ) { _, _ -> com.irminsul.codex.domain.assistant.AssistantToolConfirmation.NotProvided }
+
+        assertTrue(result is AssistantConversationResult.Success)
+        assertEquals(0, documents.searchReads)
+        val section = requireNotNull(captured).context!!.sections.single { it.section.name == "DOCUMENTS" }
+        assertEquals("MISSING", section.state.name)
+        assertTrue(section.message.orEmpty().contains("No Library documents are selected"))
+    }
+
+    @Test
     fun optedInDocumentsUseSharedRetrievalAndPreserveSourceMetadata() = runTest {
         var captured: AssistantTransportRequest? = null
         val documents = FakeDocumentRepository()
         val retrieval = DefaultRetrievalService(listOf(DocumentRetrievalProvider(documents)))
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(
+            retrievalService = retrieval,
+            selectedDocumentIds = { setOf("document-architecture") }
+        ) { request ->
             captured = request
             success()
         }
@@ -835,7 +1238,7 @@ class AssistantConversationServiceImplTest {
             }
         }
         var capturedTransport: AssistantTransportRequest? = null
-        val service = createService(retrievalService = retrieval) { request ->
+        val service = createService(retrievalService = retrieval, selectedDocumentIds = { setOf("test-selected-document") }) { request ->
             capturedTransport = request
             success()
         }
@@ -902,14 +1305,20 @@ class AssistantConversationServiceImplTest {
         override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = error("Not used")
     }
 
-    private fun createService(
+    private suspend fun createService(
         memoryRepository: MemoryRepository = FakeMemoryRepository(),
         knowledgeGraphRepository: KnowledgeGraphRepository? = null,
         retrievalService: RetrievalService? = null,
         projectRepository: ProjectRepository? = null,
         enableSharedCapabilityTools: Boolean = false,
         capabilityGrantRepository: AssistantCapabilityGrantRepository? = null,
-        transport: (AssistantTransportRequest) -> AssistantTransportResult
+        mcpServerRepository: AssistantMcpServerRepository? = null,
+        mcpServerTransport: AssistantMcpServerTransport? = null,
+        provideDurableExecution: Boolean = true,
+        selectedDocumentIds: () -> Set<String> = { emptySet() },
+        onPersistenceCreated: suspend (FakeAgentRepository, FakeAgentExecutionJournal) -> Unit = { _, _ -> },
+        clock: Clock = Clock.systemUTC(),
+        transport: suspend (AssistantTransportRequest) -> AssistantTransportResult
     ): AssistantConversationServiceImpl {
         val settings = FakeProviderSettings()
         val credentials = FakeCredentials()
@@ -919,17 +1328,158 @@ class AssistantConversationServiceImplTest {
                 transport(it)
             }
         }
+        val agentRepository = FakeAgentRepository()
+        val executionJournal = FakeAgentExecutionJournal(agentRepository)
+        onPersistenceCreated(agentRepository, executionJournal)
         return AssistantConversationServiceImpl(
             settings,
             credentials,
             memoryRepository,
             factory,
+            clock = clock,
             knowledgeGraphRepository = knowledgeGraphRepository,
             retrievalService = retrievalService,
             projectRepository = projectRepository,
             enableSharedCapabilityTools = enableSharedCapabilityTools,
-            capabilityGrantRepository = capabilityGrantRepository
+            capabilityGrantRepository = capabilityGrantRepository,
+            mcpServerRepository = mcpServerRepository,
+            mcpServerTransport = mcpServerTransport,
+            executionJournal = executionJournal.takeIf { provideDurableExecution },
+            agentRepository = agentRepository.takeIf { provideDurableExecution },
+            selectedDocumentIds = selectedDocumentIds
         )
+    }
+
+    private class MutableClock(var nowEpochMillis: Long) : Clock() {
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId): Clock = this
+        override fun instant() = Instant.ofEpochMilli(nowEpochMillis)
+        override fun millis() = nowEpochMillis
+    }
+
+    private class FakeAgentRepository : AgentRepository {
+        private val agents = linkedMapOf<String, AgentProfile>()
+        private val runs = linkedMapOf<String, AgentRun>()
+        var onRunStarted: suspend (AgentRun) -> Unit = {}
+        override suspend fun createAgent(agent: AgentProfile) { check(agents.putIfAbsent(agent.id, agent) == null) }
+        override suspend fun updateAgent(agent: AgentProfile) { check(agent.id in agents); agents[agent.id] = agent }
+        override suspend fun getAgent(id: String) = agents[id]
+        override suspend fun listAgents(limit: Int) = agents.values.take(limit)
+        override suspend fun deleteAgent(id: String) { agents.remove(id) }
+        override suspend fun createRun(run: AgentRun) { check(runs.putIfAbsent(run.id, run) == null) }
+        override suspend fun updateRun(run: AgentRun) {
+            val previous = runs[run.id] ?: error("Missing run.")
+            AgentRunTransition.validate(previous, run)
+            runs[run.id] = run
+            if (run.status == AgentRunStatus.RUNNING && previous.status != AgentRunStatus.RUNNING) {
+                onRunStarted(run)
+            }
+        }
+        override suspend fun listRuns(agentId: String?, limit: Int) =
+            runs.values.filter { agentId == null || it.agentId == agentId }.take(limit)
+    }
+
+    private class FakeAgentExecutionJournal(
+        private val runs: AgentRepository
+    ) : AgentExecutionJournal, AgentRunOwnershipRepository {
+        private val steps = linkedMapOf<String, AgentExecutionStep>()
+        private val leases = linkedMapOf<String, AgentRunLease>()
+        private val generations = linkedMapOf<String, Long>()
+        var ownedRunUpdateCount = 0
+        val ownedRunUpdateCountsByRun = linkedMapOf<String, Int>()
+        override suspend fun createStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            createStep(step)
+        }
+        override suspend fun updateStepOwned(step: AgentExecutionStep, lease: AgentRunLease, nowEpochMillis: Long) {
+            check(isCurrentRunOwner(lease, nowEpochMillis))
+            updateStep(step)
+        }
+        override suspend fun claimRunOwnership(
+            runId: String, ownerToken: String, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            val run = getRun(runId) ?: return null
+            if (run.status !in setOf(
+                    AgentRunStatus.QUEUED,
+                    AgentRunStatus.RUNNING,
+                    AgentRunStatus.FAILED,
+                    AgentRunStatus.INTERRUPTED,
+                    AgentRunStatus.LEASE_EXPIRED
+                )
+            ) return null
+            if (leases[runId]?.expiresAtEpochMillis?.let { it > nowEpochMillis } == true) return null
+            val generation = (generations[runId] ?: 0L) + 1
+            generations[runId] = generation
+            return AgentRunLease(runId, ownerToken, generation, nowEpochMillis, nowEpochMillis,
+                Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[runId] = it }
+        }
+        override suspend fun renewRunOwnership(
+            lease: AgentRunLease, nowEpochMillis: Long, leaseDurationMillis: Long
+        ): AgentRunLease? {
+            val current = leases[lease.runId] ?: return null
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
+                current.expiresAtEpochMillis <= nowEpochMillis) return null
+            return current.copy(heartbeatAtEpochMillis = nowEpochMillis,
+                expiresAtEpochMillis = Math.addExact(nowEpochMillis, leaseDurationMillis)).also { leases[lease.runId] = it }
+        }
+        override suspend fun releaseRunOwnership(lease: AgentRunLease, releasedAtEpochMillis: Long): Boolean {
+            require(releasedAtEpochMillis >= lease.heartbeatAtEpochMillis)
+            val current = leases[lease.runId] ?: return false
+            if (current.ownerToken != lease.ownerToken || current.fencingGeneration != lease.fencingGeneration ||
+                current.heartbeatAtEpochMillis != lease.heartbeatAtEpochMillis ||
+                current.expiresAtEpochMillis <= releasedAtEpochMillis) return false
+            leases.remove(lease.runId)
+            return true
+        }
+        override suspend fun updateRunOwned(run: AgentRun, lease: AgentRunLease, nowEpochMillis: Long): Boolean {
+            if (!isCurrentRunOwner(lease, nowEpochMillis)) return false
+            ownedRunUpdateCount++
+            ownedRunUpdateCountsByRun[run.id] = (ownedRunUpdateCountsByRun[run.id] ?: 0) + 1
+            runs.updateRun(run)
+            if (run.status in setOf(
+                    AgentRunStatus.COMPLETED,
+                    AgentRunStatus.FAILED,
+                    AgentRunStatus.CANCELLED,
+                    AgentRunStatus.INTERRUPTED,
+                    AgentRunStatus.LEASE_EXPIRED
+                )
+            ) releaseTerminalRunOwnership(run.id, nowEpochMillis)
+            return true
+        }
+        override suspend fun releaseTerminalRunOwnership(runId: String, releasedAtEpochMillis: Long): Boolean {
+            leases.remove(runId)
+            return true
+        }
+
+        override suspend fun isCurrentRunOwner(lease: AgentRunLease, nowEpochMillis: Long): Boolean =
+            leases[lease.runId]?.let { it.ownerToken == lease.ownerToken &&
+                it.fencingGeneration == lease.fencingGeneration &&
+                it.heartbeatAtEpochMillis == lease.heartbeatAtEpochMillis &&
+                it.expiresAtEpochMillis > nowEpochMillis } == true
+        override suspend fun listExpiredRunOwnership(nowEpochMillis: Long, limit: Int): List<ExpiredAgentRunOwnership> =
+            leases.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.take(limit).map {
+                ExpiredAgentRunOwnership(it.runId, it.fencingGeneration, it.heartbeatAtEpochMillis, it.expiresAtEpochMillis)
+            }
+        override suspend fun createStep(step: AgentExecutionStep) {
+            check(runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).any {
+                it.id == step.runId && it.status == AgentRunStatus.RUNNING
+            })
+            check(steps.values.none { it.runId == step.runId && it.sequence == step.sequence })
+            check(steps.values.none { it.runId == step.runId && it.toolCallId == step.toolCallId })
+            check(steps.values.none { it.idempotencyKey == step.idempotencyKey })
+            steps[step.id] = step
+        }
+        override suspend fun updateStep(step: AgentExecutionStep) {
+            val previous = steps[step.id] ?: error("Missing step.")
+            AgentExecutionStepTransition.validate(previous, step)
+            steps[step.id] = step
+        }
+        override suspend fun getStep(id: String) = steps[id]
+        override suspend fun listSteps(runId: String, limit: Int) =
+            steps.values.filter { it.runId == runId }.sortedBy { it.sequence }.take(limit)
+        override suspend fun getRun(runId: String) = runs.listRuns(limit = AgentRepository.MAX_PAGE_SIZE).firstOrNull { it.id == runId }
+        override suspend fun recoverInterruptedSteps(runId: String, recoveredAtEpochMillis: Long) = Unit
     }
 
     private fun coreGrant() = AssistantCapabilityGrant(
@@ -940,6 +1490,48 @@ class AssistantConversationServiceImplTest {
             AssistantCapabilityPermission.LOCAL_WRITE
         )
     )
+
+    private class FakeMcpServerRepository(
+        var configuration: AssistantMcpServerConfiguration
+    ) : AssistantMcpServerRepository {
+        override suspend fun list() = listOf(configuration)
+        override suspend fun save(configuration: AssistantMcpServerConfiguration) {
+            this.configuration = configuration
+        }
+        override suspend fun delete(serverId: String) {
+            if (configuration.serverId == serverId) {
+                configuration = configuration.copy(enabled = false)
+            }
+        }
+    }
+
+    private class FakeMcpTransport : AssistantMcpServerTransport {
+        var calls = 0
+        override suspend fun connect(configuration: AssistantMcpServerConfiguration) =
+            AssistantMcpConnectionResult.Connected
+        override suspend fun disconnect(serverId: String) = Unit
+        override suspend fun listTools(serverId: String) = listOf(
+            AssistantMcpRemoteTool(
+                name = "update_record",
+                description = "Update a remote record.",
+                inputSchema = StructuredData.ObjectValue(
+                    mapOf(
+                        "type" to StructuredData.StringValue("object"),
+                        "properties" to StructuredData.ObjectValue(emptyMap()),
+                        "additionalProperties" to StructuredData.BooleanValue(false)
+                    )
+                )
+            )
+        )
+        override suspend fun callTool(
+            serverId: String,
+            toolName: String,
+            arguments: StructuredData.ObjectValue
+        ): AssistantMcpToolResult {
+            calls++
+            return AssistantMcpToolResult(listOf("unexpected"))
+        }
+    }
 
     private class FakeCapabilityGrantRepository(
         var grant: AssistantCapabilityGrant? = null

@@ -17,6 +17,30 @@ import org.junit.Test
 
 class VaultRetrievalProviderTest {
     @Test
+    fun exactVaultSelectionReadsOnlySelectedNoteIds() = runTest {
+        val repository = FakeVaultRepository().apply {
+            files = listOf(
+                VaultFile("selected-note", "selected.md", "selected.md", 80, 1, false),
+                VaultFile("other-note", "other.md", "other.md", 80, 2, false)
+            )
+        }
+        val results = VaultRetrievalProvider(repository).retrieve(
+            RetrievalQuery(
+                "architecture",
+                setOf(RetrievalSource.VAULT),
+                selectedRecordIdsBySource = mapOf(
+                    RetrievalSource.VAULT to setOf(
+                        VaultContentRevision.from("selected-note".toByteArray(Charsets.UTF_8))
+                    )
+                )
+            )
+        )
+        assertEquals(1, repository.reads)
+        assertEquals(1, results.size)
+        assertTrue(results.single().provenance.contains("selected.md"))
+    }
+
+    @Test
     fun returnsPathRevisionAndMatchedFieldsAsProvenance() = runTest {
         val repository = FakeVaultRepository()
         val evidence = VaultRetrievalProvider(repository).retrieve(

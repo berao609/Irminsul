@@ -1,5 +1,16 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.SocketPolicy
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
 import com.irminsul.codex.domain.assistant.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -19,6 +30,7 @@ class AnthropicAssistantTransportTest {
     private lateinit var transport: AnthropicAssistantTransport
     private lateinit var settings: FakeSettings
     private lateinit var client: OkHttpClient
+    private lateinit var credentials: FakeCredentials
 
     @Before fun setup() {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
@@ -28,7 +40,8 @@ class AnthropicAssistantTransportTest {
         server.start()
         client = OkHttpClient.Builder().sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager).build()
         settings = FakeSettings(config())
-        transport = AnthropicAssistantTransport(settings, FakeCredentials(), AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, client)
+        credentials = FakeCredentials()
+        transport = AnthropicAssistantTransport(settings, credentials, AssistantExecutionAuthorizer { AssistantExecutionAuthorization.Allowed }, client)
     }
 
     @After fun tearDown() { server.shutdown() }
@@ -50,6 +63,19 @@ class AnthropicAssistantTransportTest {
         assertEquals("test-model", body.getString("model"))
         assertEquals(2048, body.getInt("max_tokens"))
         assertTrue(body.getJSONArray("tools").getJSONObject(0).has("input_schema"))
+    }
+
+    @Test fun configurationChangeAfterConsentCheckPreventsStaleDispatch() = runBlocking {
+        settings.afterFirstConsentCheck = {
+            settings.configuration = settings.configuration.copy(model = "changed-model")
+        }
+        server.enqueue(MockResponse().setBody("""{"content":[{"type":"text","text":"must not be sent"}],"stop_reason":"end_turn"}"""))
+
+        val result = transport.send(request())
+
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
     }
 
     @Test fun streamsAnthropicTextUntilMessageStop() = runBlocking {
@@ -139,6 +165,83 @@ data: {"type":"message_stop"}
         assertEquals(0, server.requestCount)
     }
 
+    @Test
+    fun consentRevocationThatWinsDispatchGatePreventsProviderRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.consent = false
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(
+            AssistantTransportFailureKind.AUTHENTICATION,
+            (result as AssistantTransportResult.Failure).failure.kind
+        )
+        assertEquals("revoked before enqueue must not reach the provider", 0, server.requestCount)
+    }
+
+    @Test
+    fun providerConfigurationAndCredentialRotationThatWinGatePreventStaleRequest() = runBlocking {
+        val mutationEntered = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val mutation = launch(Dispatchers.IO) {
+            AssistantProviderDispatchGate.withMutationLock {
+                mutationEntered.complete(Unit)
+                releaseMutation.await()
+                settings.configuration = settings.configuration.copy(model = "rotated-model")
+                credentials.generationReference = "22222222-2222-4222-8222-222222222222"
+            }
+        }
+        mutationEntered.await()
+
+        val pending = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { transport.send(request()) }
+        releaseMutation.complete(Unit)
+        mutation.join()
+
+        val result = pending.await()
+        assertTrue(result is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (result as AssistantTransportResult.Failure).failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun revocationCanProceedAfterCallIsEnqueuedWithoutWaitingForResponse() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        withTimeout(2_000) {
+            AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        }
+        pending.cancelAndJoin()
+    }
+
+    @Test
+    fun revocationBlocksSecondDispatchWhileFirstAdmittedRequestRemainsInFlight() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val first = async(Dispatchers.IO) { transport.send(request()) }
+        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+
+        AssistantProviderDispatchGate.withMutationLock { settings.consent = false }
+        val second = transport.send(request())
+
+        assertTrue(second is AssistantTransportResult.Failure)
+        assertEquals(AssistantTransportFailureKind.AUTHENTICATION, (second as AssistantTransportResult.Failure).failure.kind)
+        assertEquals("only the request admitted before revocation may reach the provider", 1, server.requestCount)
+        first.cancelAndJoin()
+    }
+
     private fun request() = AssistantTransportRequest(
         messages = listOf(AssistantConversationMessage.User("Hello")),
         tools = listOf(AssistantToolDefinition("test.action", "Select an item.", listOf(AssistantToolParameter("item_id", AssistantToolValueType.STRING)), AssistantToolRisk.REVERSIBLE))
@@ -147,14 +250,22 @@ data: {"type":"message_stop"}
 
     private class FakeSettings(var configuration: AssistantProviderConfiguration) : AssistantProviderSettingsRepository {
         var consent = true
+        var afterFirstConsentCheck: (() -> Unit)? = null
+        private var consentChecks = 0
         override suspend fun loadConfiguration() = configuration
-        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration) = consent
+        override suspend fun hasCurrentConsent(configuration: AssistantProviderConfiguration): Boolean {
+            consentChecks++
+            if (consentChecks == 1) afterFirstConsentCheck?.invoke()
+            return consent
+        }
         override suspend fun saveConfiguration(configuration: AssistantProviderConfiguration) = Unit
         override suspend fun grantConsent(configuration: AssistantProviderConfiguration) { consent = true }
         override suspend fun revokeConsent() { consent = false }
     }
     private class FakeCredentials : AssistantProviderCredentialRepository {
+        var generationReference = "11111111-1111-4111-8111-111111111111"
         override suspend fun getApiKey(providerId: String) = "test-secret"
+        override suspend fun getCredentialGenerationReference(providerId: String) = generationReference
         override suspend fun hasApiKey(providerId: String) = true
         override suspend fun saveApiKey(providerId: String, apiKey: String) = Unit
         override suspend fun clearApiKey(providerId: String) = Unit

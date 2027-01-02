@@ -10,6 +10,17 @@ import com.irminsul.codex.domain.assistant.AssistantToolDispatchStatus
 import com.irminsul.codex.domain.assistant.AssistantToolExecutionTrace
 import com.irminsul.codex.domain.assistant.AssistantTransportRequest
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.vault.VaultAttachment
+import com.irminsul.codex.domain.document.DocumentPassage
+import com.irminsul.codex.domain.document.DocumentRecord
+import com.irminsul.codex.domain.document.DocumentRepository
+import com.irminsul.codex.domain.document.DocumentSearchResult
+import com.irminsul.codex.domain.vault.VaultCreateResult
+import com.irminsul.codex.domain.vault.VaultFile
+import com.irminsul.codex.domain.vault.VaultFolder
+import com.irminsul.codex.domain.vault.VaultLocation
+import com.irminsul.codex.domain.vault.VaultNote
+import com.irminsul.codex.domain.vault.VaultRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -305,6 +316,117 @@ class AssistantChatViewModelTest {
 
         assertTrue(service.lastMessages.size <= AssistantTransportRequest.MAX_MESSAGES)
         assertTrue(service.lastMessages.last() is AssistantConversationMessage.User)
+    }
+
+    @Test
+    fun savingAssistantAnswerStoresClearlyUnverifiedNoteAndRefreshesLibrary() = runTest(dispatcher) {
+        val vault = FakeAnswerVault(VaultCreateResult.Created(fakeVaultFile(), "revision-1"))
+        var refreshCount = 0
+        val saver = AssistantChatViewModel(service, vaultRepository = vault, documentRepository = fakeSourceRepository(), onLibraryNoteSaved = { refreshCount++ })
+
+        saver.saveAssistantAnswer("A grounded answer [source:verified:document:doc-1:passage:2].")
+        advanceUntilIdle()
+
+        assertEquals(1, vault.createCount)
+        assertTrue(vault.savedName.endsWith(".md"))
+        assertTrue(vault.savedContent.contains("type: assistant-generated-answer"))
+        assertTrue(vault.savedContent.contains("source_verification: unverified-synthesis"))
+        assertTrue(vault.savedContent.contains("source_citation_status: markers-preserved-not-revalidated-at-save"))
+        assertTrue(vault.savedContent.contains("source_revision_status: captured-at-save-only-not-answer-generation"))
+        assertTrue(vault.savedContent.contains("source_revision_at_save: \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""))
+        assertTrue(vault.savedContent.contains("source_page_at_save: 3"))
+        assertTrue(vault.savedContent.contains("lookup_status_at_save: available_at_save_unverified"))
+        assertTrue(vault.savedContent.contains("source_citations:"))
+        assertTrue(vault.savedContent.contains("document_id: \"doc-1\""))
+        assertTrue(vault.savedContent.contains("passage_ordinal: 2"))
+        assertTrue(vault.savedContent.contains("AI-generated synthesis, not a verified source record"))
+        assertTrue(vault.savedContent.contains("[source:verified:document:doc-1:passage:2]"))
+        assertEquals("Saved AI-generated answer to the selected Library vault.", saver.uiState.value.librarySaveMessage)
+        assertEquals(1, refreshCount)
+
+        // Reopening the canonical vault note preserves the complete Markdown
+        // body and front matter rather than reconstructing a lossy summary.
+        val reopened = vault.readMarkdown(fakeVaultFile())
+        assertEquals(vault.savedContent, reopened.content)
+        assertTrue(reopened.content.contains("source_citations:"))
+        assertTrue(reopened.content.contains("[source:verified:document:doc-1:passage:2]"))
+    }
+
+    @Test
+    fun unknownAnswerSaveOutcomeIsNotAutomaticallyRetried() = runTest(dispatcher) {
+        val vault = FakeAnswerVault(VaultCreateResult.OutcomeUnknown)
+        val saver = AssistantChatViewModel(service, vaultRepository = vault)
+
+        saver.saveAssistantAnswer("Keep this answer")
+        advanceUntilIdle()
+
+        assertEquals(1, vault.createCount)
+        assertTrue(saver.uiState.value.librarySaveMessage.orEmpty().contains("outcome is unknown"))
+    }
+
+
+    private fun fakeSourceRepository() = object : DocumentRepository {
+        private val source = DocumentRecord(
+            id = "doc-1",
+            title = "Original source",
+            mediaType = "application/pdf",
+            sourceUri = "content://source/doc-1",
+            importedAtEpochMillis = 1L,
+            originalByteCount = 1024,
+            passages = listOf(
+                DocumentPassage(ordinal = 0, text = "Earlier passage"),
+                DocumentPassage(ordinal = 1, text = "Middle passage"),
+                DocumentPassage(ordinal = 2, text = "Evidence passage", page = 3, sourceSelector = "page[3]/block[2]")
+            ),
+            sourceRevision = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        )
+        override suspend fun save(document: DocumentRecord) = Unit
+        override suspend fun get(id: String): DocumentRecord? = source.takeIf { id == it.id }
+        override suspend fun recent(limit: Int): List<DocumentRecord> = listOf(source).take(limit)
+        override suspend fun search(query: String, limit: Int): List<DocumentSearchResult> = emptyList()
+        override suspend fun delete(id: String) = Unit
+    }
+
+    private fun fakeVaultFile() = VaultFile(
+        documentId = "saved-answer-1",
+        displayName = "Answer.md",
+        relativePath = "Answer.md",
+        sizeBytes = 120,
+        lastModifiedMillis = 1L,
+        isWritable = true
+    )
+
+    private class FakeAnswerVault(
+        private val createResult: VaultCreateResult
+    ) : VaultRepository {
+        var createCount = 0
+        var savedName = ""
+        var savedContent = ""
+        override suspend fun currentVault() = VaultLocation("content://vault", "Study Vault", true, true)
+        override suspend fun selectVault(treeUri: String) = Unit
+        override suspend fun clearVault() = Unit
+        override suspend fun listMarkdownFiles(): List<VaultFile> = emptyList()
+        override suspend fun listFolders(): List<VaultFolder> = emptyList()
+        override suspend fun listAttachments(): List<VaultAttachment> = emptyList()
+        override suspend fun readMarkdown(file: VaultFile): VaultNote {
+            check(savedContent.isNotEmpty()) { "No saved answer exists to reopen." }
+            return VaultNote(file, savedContent, "revision-1")
+        }
+        override suspend fun updateMarkdown(file: VaultFile, expectedRevision: String, content: String): VaultNote = error("Not used by answer-save tests")
+        override suspend fun createMarkdown(name: String, content: String, parentRelativePath: String): VaultFile = error("Unsafe fallback must not be used")
+        override suspend fun createMarkdownIdempotently(
+            name: String,
+            content: String,
+            parentRelativePath: String,
+            idempotencyKey: String
+        ): VaultCreateResult {
+            createCount++
+            savedName = name
+            savedContent = content
+            return createResult
+        }
+        override suspend fun renameMarkdown(file: VaultFile, expectedRevision: String, newName: String): VaultFile = error("Not used by answer-save tests")
+        override suspend fun deleteMarkdown(file: VaultFile, expectedRevision: String) = Unit
     }
 
     private class FakeConversationService : AssistantConversationService {

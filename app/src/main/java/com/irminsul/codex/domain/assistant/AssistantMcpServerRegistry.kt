@@ -110,6 +110,23 @@ interface AssistantMcpServerRepository {
     suspend fun list(): List<AssistantMcpServerConfiguration>
     suspend fun save(configuration: AssistantMcpServerConfiguration)
     suspend fun delete(serverId: String)
+
+    /**
+     * Holds the exact enabled server configuration against replacement/removal while an
+     * admitted external call is active. Implementations should serialize this with save
+     * and delete so a change either blocks admission or waits for the call to finish.
+     */
+    suspend fun <T> withActiveConfiguration(
+        expected: AssistantMcpServerConfiguration,
+        action: suspend () -> T
+    ): AssistantCapabilityGrantAdmission<T> {
+        val active = list().any { it == expected && it.enabled }
+        return if (active) {
+            AssistantCapabilityGrantAdmission.Admitted(action())
+        } else {
+            AssistantCapabilityGrantAdmission.Denied
+        }
+    }
 }
 
 enum class AssistantMcpConnectionStatus {

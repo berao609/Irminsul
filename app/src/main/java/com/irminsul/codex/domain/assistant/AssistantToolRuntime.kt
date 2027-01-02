@@ -1,6 +1,12 @@
 package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
+import com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+import com.irminsul.codex.domain.agent.AgentExecutionStep
+import com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult
+import com.irminsul.codex.domain.agent.AgentExternalEffectReconciler
+import java.security.MessageDigest
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
@@ -121,12 +127,18 @@ sealed interface AssistantToolExecutionOutcome {
     ) : AssistantToolExecutionOutcome
 
     data class Failure(val message: String) : AssistantToolExecutionOutcome
+    /** The effect may have reached an external system; never treat this as a safe retry. */
+    data class OutcomeUnknown(val message: String) : AssistantToolExecutionOutcome
+    data object DurableExecutionUnsupported : AssistantToolExecutionOutcome
 }
 
 /**
  * App-owned handler. Implementations must validate current state and call existing
  * application/domain functions; they must not mutate arbitrary internal state.
  */
+/** Marker for handlers that only read canonical local state and cannot cause effects. */
+interface AssistantReadOnlyToolHandler : AssistantToolHandler
+
 interface AssistantToolHandler {
     fun validateCurrentState(arguments: StructuredData.ObjectValue): AssistantToolStateValidation
 
@@ -141,6 +153,66 @@ interface AssistantToolHandler {
  * It shares the same schema, authorization, confirmation, and trace boundary as
  * synchronous handlers without blocking the Android main thread.
  */
+data class AssistantToolExecutionIdentity(
+    val runId: String,
+    val stepId: String,
+    val callId: String,
+    val idempotencyKey: String,
+    val resourceIdentitySha256: String? = null,
+    val argumentsSha256: String? = null,
+    val providerConfigurationFingerprintSha256: String? = null,
+    val credentialGenerationReference: String? = null,
+    private val mutationBeforeImageRecorder: (suspend (String) -> Unit)? = null
+) {
+    init {
+        require(runId.isNotBlank() && stepId.isNotBlank() && callId.isNotBlank() && idempotencyKey.isNotBlank())
+        require(resourceIdentitySha256 == null || resourceIdentitySha256.matches(Regex("[0-9a-f]{64}")))
+        require(argumentsSha256 == null || argumentsSha256.matches(Regex("[0-9a-f]{64}")))
+        require(providerConfigurationFingerprintSha256 == null ||
+            providerConfigurationFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        require(credentialGenerationReference == null ||
+            credentialGenerationReference.matches(Regex("[0-9a-fA-F-]{36}")))
+    }
+
+    /** Persist the before-image before a supported local mutation is attempted. */
+    suspend fun recordMutationBeforeImage(beforeImageJson: String) {
+        require(beforeImageJson.isNotBlank() && beforeImageJson.length <= 64_000)
+        val recorder = mutationBeforeImageRecorder
+            ?: error("This execution has no durable mutation journal.")
+        recorder(beforeImageJson)
+    }
+}
+
+/** Only handlers with real adapter-level idempotency may implement this contract. */
+interface AssistantDurableAsyncToolHandler : AssistantAsyncToolHandler {
+    /** Explicit adapter guarantee persisted with each execution checkpoint. Defaults fail closed. */
+    val retrySafety: AgentExecutionRetrySafety
+        get() = AgentExecutionRetrySafety.NEVER
+
+    /** Stable adapter identity persisted with the original call; required for external reconciliation. */
+    val effectAdapterId: String?
+        get() = null
+
+    /** Version of the concrete adapter contract; null means it cannot be safely reconciled. */
+    val effectAdapterVersion: String?
+        get() = null
+
+    /** Canonical, resource-only identity; null keeps reconciliation fail-closed. */
+    fun effectResourceIdentity(arguments: StructuredData.ObjectValue): String? = null
+
+    suspend fun executeAsync(arguments: StructuredData.ObjectValue, identity: AssistantToolExecutionIdentity): AssistantToolExecutionOutcome
+}
+
+
+data class AssistantExternalEffectReconciliation(
+    val adapterId: String,
+    val adapterVersion: String,
+    val result: AgentExternalEffectReconciliationResult
+)
+
+/** Optional read-only reconciliation surface for adapters that can verify external effects. */
+interface AssistantExternalEffectReconciler : AgentExternalEffectReconciler
+
 interface AssistantAsyncToolHandler : AssistantToolHandler {
     suspend fun validateCurrentStateAsync(arguments: StructuredData.ObjectValue): AssistantToolStateValidation =
         validateCurrentState(arguments)
@@ -182,7 +254,9 @@ enum class AssistantToolDispatchStatus {
     CONFIRMATION_REQUIRED,
     CONFIRMATION_DENIED,
     CONFIRMATION_MISMATCH,
-    EXECUTION_FAILED
+    EXECUTION_FAILED,
+    OUTCOME_UNKNOWN,
+    DURABLE_EXECUTION_UNSUPPORTED
 }
 
 data class AssistantToolExecutionTrace(
@@ -217,6 +291,138 @@ class AssistantToolDispatcher(
 
     /** Exposes only registered tool metadata; handlers remain private to the dispatcher. */
     fun definitions(): List<AssistantToolDefinition> = registry.definitions()
+
+
+    fun reconciliationAdapterId(toolName: String): String? {
+        val handler = registry.find(toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
+        val adapterId = handler.reconciliationAdapterId.takeIf(String::isNotBlank) ?: return null
+        val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
+        return adapterId.takeIf { durableHandler.effectAdapterId == it && !durableHandler.effectAdapterVersion.isNullOrBlank() }
+    }
+
+    suspend fun reconcileExternalEffect(step: AgentExecutionStep): AssistantExternalEffectReconciliation? {
+        if (step.retrySafety != AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED ||
+            step.effectAdapterId.isNullOrBlank()) return null
+        val handler = registry.find(step.toolName)?.handler as? AssistantExternalEffectReconciler ?: return null
+        val arguments = try {
+            RecoveryArgumentsJson.decodeObject(step.argumentsJson)
+        } catch (_: Exception) {
+            return null
+        }
+        if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(step.argumentsJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val durableHandler = handler as? AssistantDurableAsyncToolHandler ?: return null
+        val adapterVersion = durableHandler.effectAdapterVersion?.takeIf(String::isNotBlank) ?: return null
+        val currentResourceIdentity = durableHandler.effectResourceIdentity(arguments)
+            ?.takeIf { it.isNotBlank() && it.length <= 4_096 } ?: return null
+        val currentResourceHash = MessageDigest.getInstance("SHA-256")
+            .digest(currentResourceIdentity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        if (currentResourceHash != step.resourceIdentitySha256) return null
+        if (durableHandler.effectAdapterId != step.effectAdapterId ||
+            handler.reconciliationAdapterId != step.effectAdapterId ||
+            step.effectAdapterVersion != adapterVersion) return null
+        val identity = AgentExternalEffectIdentity(
+            runId = step.runId,
+            stepId = step.id,
+            callId = step.toolCallId,
+            idempotencyKey = step.idempotencyKey,
+            toolName = step.toolName,
+            argumentsSha256 = digest,
+            adapterVersion = adapterVersion,
+            resourceIdentitySha256 = step.resourceIdentitySha256 ?: return null,
+            providerConfigurationFingerprintSha256 = step.providerConfigurationFingerprintSha256 ?: return null,
+            credentialGenerationReference = step.credentialGenerationReference ?: return null
+        )
+        return AssistantExternalEffectReconciliation(
+            handler.reconciliationAdapterId,
+            adapterVersion,
+            handler.reconcileExternalEffect(identity)
+        )
+    }
+
+    /** Returns only an explicitly declared durable adapter guarantee; all other tools fail closed. */
+    fun retrySafety(toolId: String): AgentExecutionRetrySafety {
+        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return AgentExecutionRetrySafety.NEVER
+        if (handler.retrySafety == AgentExecutionRetrySafety.NEVER ||
+            handler.effectAdapterId.isNullOrBlank() ||
+            handler.effectAdapterVersion.isNullOrBlank()
+        ) return AgentExecutionRetrySafety.NEVER
+        if (handler.retrySafety == AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED &&
+            (handler !is AssistantExternalEffectReconciler ||
+                handler.reconciliationAdapterId != handler.effectAdapterId)
+        ) return AgentExecutionRetrySafety.NEVER
+        return handler.retrySafety
+    }
+
+    fun effectAdapterId(toolId: String): String? =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterId
+            ?.takeIf(String::isNotBlank)
+
+    fun effectAdapterVersion(toolId: String): String? =
+        (registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler)?.effectAdapterVersion
+            ?.takeIf(String::isNotBlank)
+
+    fun effectResourceIdentitySha256(toolId: String, arguments: StructuredData.ObjectValue): String? {
+        val handler = registry.find(toolId)?.handler as? AssistantDurableAsyncToolHandler ?: return null
+        val identity = handler.effectResourceIdentity(arguments)?.takeIf(String::isNotBlank) ?: return null
+        if (identity.length > 4_096) return null
+        return MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Rechecks the persisted guarantee against the currently registered handler.
+     * A revoked capability, removed tool, changed adapter contract, or non-local
+     * effect is never eligible. The caller must still renew approval and authorize.
+     */
+    fun isRecoveryEligible(step: AgentExecutionStep): Boolean =
+        step.isRecoveryEligible && isRecoveryHandlerCompatible(step)
+
+    /**
+     * Revalidates the complete persisted adapter contract before a local replay:
+     * retry guarantee, adapter identity/version, canonical arguments, and resource identity.
+     */
+    fun isRecoveryHandlerCompatible(step: AgentExecutionStep): Boolean {
+        if (step.retrySafety != AgentExecutionRetrySafety.LOCAL_IDEMPOTENT) return false
+        val currentHandler = registry.find(step.toolName)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return false
+        if (currentHandler.retrySafety != step.retrySafety ||
+            currentHandler.effectAdapterId.isNullOrBlank() ||
+            currentHandler.effectAdapterVersion.isNullOrBlank() ||
+            currentHandler.effectAdapterId != step.effectAdapterId ||
+            currentHandler.effectAdapterVersion != step.effectAdapterVersion
+        ) return false
+        val arguments = try {
+            RecoveryArgumentsJson.decodeObject(step.argumentsJson)
+        } catch (_: Exception) {
+            return false
+        }
+        if (RecoveryArgumentsJson.encode(arguments) != step.argumentsJson) return false
+        val resourceIdentity = currentHandler.effectResourceIdentity(arguments)?.takeIf {
+            it.isNotBlank() && it.length <= 4_096
+        }
+        val currentResourceHash = resourceIdentity?.let {
+            MessageDigest.getInstance("SHA-256")
+                .digest(it.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }
+        return currentResourceHash == step.resourceIdentitySha256
+    }
+
+    /** Coarse compatibility check retained for callers without a persisted checkpoint. */
+    fun isRecoveryHandlerCompatible(toolName: String, retrySafety: AgentExecutionRetrySafety): Boolean {
+        val currentHandler = registry.find(toolName)?.handler as? AssistantDurableAsyncToolHandler
+            ?: return false
+        return retrySafety == AgentExecutionRetrySafety.LOCAL_IDEMPOTENT &&
+            currentHandler.retrySafety == retrySafety &&
+            !currentHandler.effectAdapterId.isNullOrBlank() &&
+            !currentHandler.effectAdapterVersion.isNullOrBlank()
+    }
 
     fun dispatch(
         call: AssistantToolCall,
@@ -282,6 +488,16 @@ class AssistantToolDispatcher(
                     AssistantToolDispatchStatus.EXECUTION_FAILED,
                     outcome.message
                 )
+                is AssistantToolExecutionOutcome.OutcomeUnknown -> result(
+                    call,
+                    AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
+                    outcome.message
+                )
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported -> result(
+                    call,
+                    AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                    "This tool's execution adapter does not support durable idempotency."
+                )
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -301,11 +517,20 @@ class AssistantToolDispatcher(
     suspend fun dispatchAsync(
         call: AssistantToolCall,
         policy: AssistantToolExecutionPolicy,
-        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided
+        confirmation: AssistantToolConfirmation = AssistantToolConfirmation.NotProvided,
+        executionIdentity: AssistantToolExecutionIdentity? = null,
+        requireFreshConfirmation: Boolean = false,
+        preDispatchGuard: suspend () -> Boolean = { true }
     ): AssistantToolDispatchResult {
         val registration = registry.find(call.toolId)
             ?: return result(call, AssistantToolDispatchStatus.UNKNOWN_TOOL, "The requested tool is not registered.")
         val handler = registration.handler
+        if (executionIdentity != null && handler !is AssistantDurableAsyncToolHandler &&
+            handler !is AssistantReadOnlyToolHandler
+        ) {
+            return result(call, AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                "This tool has no durable idempotency adapter and cannot run in a journaled execution.")
+        }
         if (handler !is AssistantAsyncToolHandler) return dispatch(call, policy, confirmation)
 
         val argumentError = validateArguments(registration.definition, call.arguments)
@@ -322,7 +547,7 @@ class AssistantToolDispatcher(
         }
         stateFailure(call, initialState)?.let { return it }
 
-        if (registration.definition.risk.requiresConfirmation) {
+        if (registration.definition.risk.requiresConfirmation || requireFreshConfirmation) {
             when (confirmation) {
                 AssistantToolConfirmation.NotProvided -> {
                     val summary = handler.confirmationSummary(call.arguments)?.takeIf(String::isNotBlank)
@@ -349,17 +574,42 @@ class AssistantToolDispatcher(
             return result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The current target could not be verified.")
         }
         stateFailure(call, finalState)?.let { return it }
+        // Recovery authorization can change while current-state validation suspends.
+        // Evaluate the supplied guard after all validation and immediately before the effect adapter.
+        if (!preDispatchGuard()) {
+            return result(
+                call,
+                AssistantToolDispatchStatus.PERMISSION_DENIED,
+                "Current execution authorization or capability changed before the effect could be dispatched."
+            )
+        }
         return try {
-            when (val outcome = handler.executeAsync(call.arguments)) {
+            when (val outcome = if (executionIdentity != null) {
+                (handler as AssistantDurableAsyncToolHandler).executeAsync(call.arguments, executionIdentity)
+            } else handler.executeAsync(call.arguments)) {
+                AssistantToolExecutionOutcome.DurableExecutionUnsupported -> result(
+                    call, AssistantToolDispatchStatus.DURABLE_EXECUTION_UNSUPPORTED,
+                    "This tool's execution adapter does not support durable idempotency."
+                )
                 is AssistantToolExecutionOutcome.Success -> result(call, AssistantToolDispatchStatus.SUCCESS,
                     outcome.message, output = outcome.data)
                 is AssistantToolExecutionOutcome.Failure -> result(call, AssistantToolDispatchStatus.EXECUTION_FAILED,
+                    outcome.message)
+                is AssistantToolExecutionOutcome.OutcomeUnknown -> result(call, AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
                     outcome.message)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The action failed unexpectedly.")
+            if (executionIdentity != null) {
+                result(
+                    call,
+                    AssistantToolDispatchStatus.OUTCOME_UNKNOWN,
+                    "The durable adapter failed during execution. Its effect may have committed; verify the target before retrying."
+                )
+            } else {
+                result(call, AssistantToolDispatchStatus.EXECUTION_FAILED, "The action failed unexpectedly.")
+            }
         }
     }
 

@@ -100,6 +100,37 @@ class KnowledgeGraphRetrievalProviderTest {
         )
     }
 
+
+    @Test
+    fun exactDocumentSelectionFiltersGraphLinksAndEmbeddedReferenceLists() = runBlocking {
+        val linkedEntity = entity("selected-context", "Study material").copy(
+            sourceReferences = listOf(
+                KnowledgeSourceReference(KnowledgeSourceFamily.DOCUMENTS, "doc-1", "rev-1"),
+                KnowledgeSourceReference(KnowledgeSourceFamily.DOCUMENTS, "doc-2", "rev-2")
+            )
+        )
+        val results = KnowledgeGraphRetrievalProvider(
+            FakeKnowledgeGraphRepository(listOf(linkedEntity), emptyList())
+        ).retrieve(
+            RetrievalQuery(
+                text = "Study material",
+                allowedSources = setOf(RetrievalSource.KNOWLEDGE_GRAPH, RetrievalSource.DOCUMENTS),
+                selectedRecordIdsBySource = mapOf(RetrievalSource.DOCUMENTS to setOf("doc-1"))
+            )
+        )
+        val linkedRecords = results.filter { it.id.startsWith("knowledge:source-reference:") }
+        assertEquals(1, linkedRecords.size)
+        assertTrue(linkedRecords.single().payload!!.fields.values.any {
+            it == StructuredData.StringValue("doc-1")
+        })
+        val direct = results.single { it.id == "knowledge:entity:selected-context" }
+        val references = direct.payload!!.fields["source_references"] as StructuredData.ArrayValue
+        assertEquals(1, references.items.size)
+        assertTrue(references.items.none {
+            (it as StructuredData.ObjectValue).fields["record_id"] == StructuredData.StringValue("doc-2")
+        })
+    }
+
     @Test
     fun doesNotExposeOpaqueVaultDocumentIdsInGraphEvidence() = runBlocking {
         val opaqueId = "provider-private-document-id"

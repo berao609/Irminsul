@@ -224,6 +224,47 @@ class RoomAssistantConversationRepositoryTest {
     }
 
     @Test
+    fun semanticIndexSnapshotPagesAllCompletedUserAndAssistantMessages() = runBlocking {
+        val conversation = repository.create("Paged semantic history", 100L)
+        val expected = (0 until 235).map { index ->
+            StoredAssistantMessage(
+                id = "semantic-message-$index",
+                role = if (index % 2 == 0) StoredAssistantMessageRole.USER else StoredAssistantMessageRole.ASSISTANT,
+                text = "Completed semantic history message $index",
+                createdAtEpochMillis = 1_000L + index,
+                state = StoredAssistantMessageState.COMPLETE
+            )
+        }
+        expected.forEach { repository.append(conversation.id, it) }
+        repository.append(
+            conversation.id,
+            StoredAssistantMessage(
+                "semantic-tool-excluded",
+                StoredAssistantMessageRole.TOOL_ACTIVITY,
+                "Tool activity must not be indexed",
+                2_000L,
+                StoredAssistantMessageState.COMPLETE
+            )
+        )
+        repository.append(
+            conversation.id,
+            StoredAssistantMessage(
+                "semantic-pending-excluded",
+                StoredAssistantMessageRole.USER,
+                "Pending message must not be indexed",
+                2_001L,
+                StoredAssistantMessageState.PENDING
+            )
+        )
+
+        val actual = repository.allMessagesForSemanticIndex(pageSize = 37)
+
+        assertEquals(expected.map { it.id }.toSet(), actual.map { it.message.id }.toSet())
+        assertEquals(235, actual.size)
+        assertTrue(actual.all { it.conversationTitle == "Paged semantic history" })
+    }
+
+    @Test
     fun exactMessageLookupDecryptsOnlyCompletedUserOrAssistantMessages() = runBlocking {
         val conversation = repository.create("Exact lookup", 100L)
         val completed = StoredAssistantMessage(
@@ -322,7 +363,19 @@ class RoomAssistantConversationRepositoryTest {
                 IrminsulDatabase.MIGRATION_2_3,
                 IrminsulDatabase.MIGRATION_3_4,
                 IrminsulDatabase.MIGRATION_4_5,
-                IrminsulDatabase.MIGRATION_5_6
+                IrminsulDatabase.MIGRATION_5_6,
+                IrminsulDatabase.MIGRATION_6_7,
+                IrminsulDatabase.MIGRATION_7_8,
+                IrminsulDatabase.MIGRATION_8_9,
+                IrminsulDatabase.MIGRATION_9_10,
+                IrminsulDatabase.MIGRATION_10_11,
+                IrminsulDatabase.MIGRATION_11_12,
+                IrminsulDatabase.MIGRATION_12_13,
+                IrminsulDatabase.MIGRATION_13_14,
+                IrminsulDatabase.MIGRATION_14_15,
+                IrminsulDatabase.MIGRATION_15_16,
+                IrminsulDatabase.MIGRATION_16_17,
+                IrminsulDatabase.MIGRATION_17_18
             )
             .build()
         try {

@@ -2,6 +2,7 @@ package com.irminsul.codex.domain.assistant
 
 import com.irminsul.codex.domain.model.StructuredData
 import java.util.Locale
+import java.security.MessageDigest
 
 /** Metadata received from an MCP server. Treat every field as untrusted input. */
 data class AssistantMcpRemoteTool(
@@ -22,6 +23,60 @@ fun interface AssistantMcpToolInvoker {
         toolName: String,
         arguments: StructuredData.ObjectValue
     ): AssistantMcpToolResult
+}
+
+/**
+ * MCP itself does not define a universal idempotency or effect-query protocol. A
+ * server-specific adapter may opt into this contract only when it has verified
+ * server-side semantics. Server tool metadata cannot grant this capability.
+ */
+enum class AssistantMcpEffectGuarantee {
+    NONE,
+    SERVER_ENFORCED_IDEMPOTENCY_KEY,
+    SERVER_QUERYABLE_RECEIPT
+}
+
+sealed interface AssistantMcpEffectReconciliation {
+    data class Completed(val result: AssistantMcpToolResult) : AssistantMcpEffectReconciliation
+    data object NotApplied : AssistantMcpEffectReconciliation
+    data object InProgress : AssistantMcpEffectReconciliation
+    data object Unknown : AssistantMcpEffectReconciliation
+}
+
+interface AssistantMcpDurableToolInvoker : AssistantMcpToolInvoker {
+    val effectGuarantee: AssistantMcpEffectGuarantee
+    /** Stable, implementation-owned adapter identity; never derived from untrusted server metadata. */
+    val adapterId: String
+    /** Exact adapter contract version persisted with the original call. */
+    val adapterVersion: String
+
+    /**
+     * Stable resource identity for receipt reconciliation. It must include the server endpoint
+     * and credential generation (or another opaque generation reference) as well as the target
+     * resource, and must change whenever those identities change.
+     */
+    fun resourceIdentity(
+        serverId: String,
+        toolName: String,
+        arguments: StructuredData.ObjectValue
+    ): String? = null
+
+    suspend fun callToolDurably(
+        serverId: String,
+        toolName: String,
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantMcpToolResult
+
+    /**
+     * Read-only lookup by durable identity. Raw arguments are intentionally omitted; the
+     * adapter receives the original argument/resource hashes and idempotency key instead.
+     */
+    suspend fun reconcileToolCall(
+        serverId: String,
+        toolName: String,
+        identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+    ): AssistantMcpEffectReconciliation
 }
 
 /**
@@ -213,7 +268,46 @@ private class McpRemoteToolHandler(
     private val serverId: String,
     private val remoteToolName: String,
     private val invoker: AssistantMcpToolInvoker
-) : AssistantAsyncToolHandler {
+ ) : AssistantDurableAsyncToolHandler, AssistantExternalEffectReconciler {
+    private val durableInvoker: AssistantMcpDurableToolInvoker?
+        get() = invoker as? AssistantMcpDurableToolInvoker
+
+    private fun hasValidAdapterIdentity(invoker: AssistantMcpDurableToolInvoker): Boolean =
+        invoker.adapterId.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) &&
+            invoker.adapterVersion.matches(Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}"))
+
+    override val retrySafety: com.irminsul.codex.domain.agent.AgentExecutionRetrySafety
+        get() {
+            val durable = durableInvoker ?: return com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+            if (!hasValidAdapterIdentity(durable)) return com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+            return when (durable.effectGuarantee) {
+                AssistantMcpEffectGuarantee.NONE -> com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.NEVER
+                AssistantMcpEffectGuarantee.SERVER_ENFORCED_IDEMPOTENCY_KEY ->
+                    com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.LOCAL_IDEMPOTENT
+                AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT ->
+                    com.irminsul.codex.domain.agent.AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            }
+        }
+
+    override val effectAdapterId: String?
+        get() = durableInvoker?.takeIf { it.effectGuarantee != AssistantMcpEffectGuarantee.NONE && hasValidAdapterIdentity(it) }?.adapterId
+
+    override val effectAdapterVersion: String?
+        get() = durableInvoker?.takeIf { it.effectGuarantee != AssistantMcpEffectGuarantee.NONE && hasValidAdapterIdentity(it) }?.adapterVersion
+
+    override fun effectResourceIdentity(arguments: StructuredData.ObjectValue): String? {
+        val durable = durableInvoker ?: return null
+        if (durable.effectGuarantee == AssistantMcpEffectGuarantee.NONE ||
+            !hasValidAdapterIdentity(durable)
+        ) return null
+        return durable.resourceIdentity(serverId, remoteToolName, arguments)?.takeIf(String::isNotBlank)
+    }
+
+    override val reconciliationAdapterId: String
+        get() = durableInvoker?.takeIf {
+            it.effectGuarantee == AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT && hasValidAdapterIdentity(it)
+        }?.adapterId.orEmpty()
+
     override fun validateCurrentState(
         arguments: StructuredData.ObjectValue
     ): AssistantToolStateValidation = AssistantToolStateValidation.Valid
@@ -259,19 +353,203 @@ private class McpRemoteToolHandler(
         } catch (_: Exception) {
             return AssistantToolExecutionOutcome.Failure("The MCP server call failed.")
         }
+        return resultOutcome(result)
+    }
+
+    override suspend fun executeAsync(
+        arguments: StructuredData.ObjectValue,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantToolExecutionOutcome {
+        val durableInvoker = durableInvoker
+            ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.NONE ||
+            !hasValidAdapterIdentity(durableInvoker)
+        ) return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        val canonicalArguments = RecoveryArgumentsJson.encode(arguments)
+        val currentArgumentsHash = sha256Hex(canonicalArguments)
+        val currentResourceIdentity = effectResourceIdentity(arguments)
+            ?: return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        val currentResourceHash = sha256Hex(currentResourceIdentity)
+        if (identity.argumentsSha256 != currentArgumentsHash ||
+            identity.resourceIdentitySha256 != currentResourceHash
+        ) return AssistantToolExecutionOutcome.DurableExecutionUnsupported
+        val result = try {
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                durableInvoker.callToolDurably(serverId, remoteToolName, arguments, identity)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            if (durableInvoker.effectGuarantee != AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT) {
+                return AssistantToolExecutionOutcome.OutcomeUnknown(
+                    "The MCP request timed out after it may have been transmitted. Its effect is unknown; automatic replay was blocked."
+                )
+            }
+            val reconciliation = reconcile(durableInvoker, identity)
+            when (reconciliation) {
+                is AssistantMcpEffectReconciliation.Completed -> reconciliation.result
+                AssistantMcpEffectReconciliation.NotApplied -> return AssistantToolExecutionOutcome.Failure(
+                    "The MCP server authoritatively reports that this operation was not applied. No automatic retry was attempted."
+                )
+                AssistantMcpEffectReconciliation.InProgress,
+                AssistantMcpEffectReconciliation.Unknown -> return AssistantToolExecutionOutcome.OutcomeUnknown(
+                    "The MCP server could not establish whether the timed-out operation completed. Automatic replay was blocked."
+                )
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (durableInvoker.effectGuarantee == AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT) {
+                when (val reconciliation = reconcile(durableInvoker, identity)) {
+                    is AssistantMcpEffectReconciliation.Completed -> return resultOutcome(reconciliation.result, durable = true)
+                    AssistantMcpEffectReconciliation.NotApplied -> return AssistantToolExecutionOutcome.Failure(
+                        "The MCP server authoritatively reports that this operation was not applied. No automatic retry was attempted."
+                    )
+                    AssistantMcpEffectReconciliation.InProgress,
+                    AssistantMcpEffectReconciliation.Unknown -> Unit
+                }
+            }
+            return AssistantToolExecutionOutcome.OutcomeUnknown(
+                "The MCP call failed after dispatch may have begun. Its effect is unknown; automatic replay was blocked."
+            )
+        }
+        return resultOutcome(result, durable = true)
+    }
+
+    private suspend fun reconcile(
+        invoker: AssistantMcpDurableToolInvoker,
+        identity: AssistantToolExecutionIdentity
+    ): AssistantMcpEffectReconciliation {
+        val externalIdentity = toExternalEffectIdentity(invoker, identity)
+            ?: return AssistantMcpEffectReconciliation.Unknown
+        return try {
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                invoker.reconcileToolCall(serverId, remoteToolName, externalIdentity)
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            AssistantMcpEffectReconciliation.Unknown
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            AssistantMcpEffectReconciliation.Unknown
+        }
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun toExternalEffectIdentity(
+        invoker: AssistantMcpDurableToolInvoker,
+        identity: AssistantToolExecutionIdentity
+    ): com.irminsul.codex.domain.agent.AgentExternalEffectIdentity? {
+        val argumentsHash = identity.argumentsSha256 ?: return null
+        val resourceHash = identity.resourceIdentitySha256 ?: return null
+        val providerFingerprint = identity.providerConfigurationFingerprintSha256 ?: return null
+        val credentialGeneration = identity.credentialGenerationReference ?: return null
+        return com.irminsul.codex.domain.agent.AgentExternalEffectIdentity(
+            runId = identity.runId,
+            stepId = identity.stepId,
+            callId = identity.callId,
+            idempotencyKey = identity.idempotencyKey,
+            toolName = "mcp.$serverId.${remoteToolName.lowercase(Locale.ROOT)}",
+            argumentsSha256 = argumentsHash,
+            adapterVersion = invoker.adapterVersion,
+            resourceIdentitySha256 = resourceHash,
+            providerConfigurationFingerprintSha256 = providerFingerprint,
+            credentialGenerationReference = credentialGeneration
+        )
+    }
+
+    override suspend fun reconcileExternalEffect(
+        identity: com.irminsul.codex.domain.agent.AgentExternalEffectIdentity
+    ): com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult {
+        val durable = durableInvoker
+            ?: return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+                System.currentTimeMillis().coerceAtLeast(0), "No durable MCP adapter is configured."
+            )
+        val now = System.currentTimeMillis().coerceAtLeast(0)
+        if (durable.effectGuarantee != AssistantMcpEffectGuarantee.SERVER_QUERYABLE_RECEIPT ||
+            !hasValidAdapterIdentity(durable) ||
+            identity.adapterVersion != durable.adapterVersion ||
+            identity.toolName != "mcp.$serverId.${remoteToolName.lowercase(Locale.ROOT)}"
+        ) return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.Unsupported(
+            now, "The original MCP adapter identity or version is no longer available."
+        )
+
+        val observed = try {
+            kotlinx.coroutines.withTimeout(AssistantMcpCapabilityFactory.TOOL_CALL_TIMEOUT_MILLIS) {
+                durable.reconcileToolCall(serverId, remoteToolName, identity)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                System.currentTimeMillis().coerceAtLeast(now), "The MCP receipt lookup failed or timed out."
+            )
+        }
+
+        val observedAt = System.currentTimeMillis().coerceAtLeast(now)
+        return when (observed) {
+            is AssistantMcpEffectReconciliation.Completed -> {
+                val bounded = resultOutcome(observed.result, durable = true)
+                if (bounded !is AssistantToolExecutionOutcome.Success) {
+                    com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                        observedAt, "The MCP receipt was found but its result could not be safely accepted."
+                    )
+                } else {
+                    com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.ConfirmedSuccess(
+                        encodeReceiptPayload(observed.result), observedAt
+                    )
+                }
+            }
+            AssistantMcpEffectReconciliation.NotApplied ->
+                com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.ConfirmedFailure(
+                    receiptPayloadJson = RecoveryArgumentsJson.encode(
+                        StructuredData.ObjectValue(
+                            mapOf(
+                                "outcome" to StructuredData.StringValue("not_applied"),
+                                "idempotency_key" to StructuredData.StringValue(identity.idempotencyKey)
+                            )
+                        )
+                    ),
+                    observedAtEpochMillis = observedAt,
+                    reason = "The MCP server independently confirmed that the original operation was not applied."
+                )
+            AssistantMcpEffectReconciliation.InProgress,
+            AssistantMcpEffectReconciliation.Unknown ->
+                com.irminsul.codex.domain.agent.AgentExternalEffectReconciliationResult.StillUnknown(
+                    observedAt, "The MCP server has not produced a terminal receipt for this operation."
+                )
+        }
+    }
+
+    private fun encodeReceiptPayload(result: AssistantMcpToolResult): String =
+        RecoveryArgumentsJson.encode(
+            StructuredData.ObjectValue(
+                mapOf(
+                    "content" to StructuredData.ArrayValue(result.textContent.map { StructuredData.StringValue(it) }),
+                    "is_error" to StructuredData.BooleanValue(false)
+                )
+            )
+        )
+
+    private fun resultOutcome(
+        result: AssistantMcpToolResult,
+        durable: Boolean = false
+    ): AssistantToolExecutionOutcome {
         if (result.textContent.size > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCKS ||
             result.textContent.any { it.length > AssistantMcpCapabilityFactory.MAX_RESULT_BLOCK_CHARS } ||
             result.textContent.sumOf(String::length) > AssistantMcpCapabilityFactory.MAX_RESULT_TOTAL_CHARS) {
-            return AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
+            return if (durable) AssistantToolExecutionOutcome.OutcomeUnknown(
+                "The MCP effect may have completed, but its result exceeded the accepted limit."
+            ) else AssistantToolExecutionOutcome.Failure("The MCP server returned an oversized result.")
         }
-        if (result.isError) {
-            return AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
-        }
+        if (result.isError) return if (durable) AssistantToolExecutionOutcome.OutcomeUnknown(
+            "The MCP server returned an error after receiving the call. Its side-effect outcome is not guaranteed."
+        ) else AssistantToolExecutionOutcome.Failure("The MCP server reported that the tool call failed.")
         val payload = StructuredData.ObjectValue(
             mapOf(
-                "content" to StructuredData.ArrayValue(
-                    result.textContent.map(StructuredData::StringValue)
-                ),
+                "content" to StructuredData.ArrayValue(result.textContent.map(StructuredData::StringValue)),
                 "source" to StructuredData.StringValue("untrusted_mcp_result")
             )
         )

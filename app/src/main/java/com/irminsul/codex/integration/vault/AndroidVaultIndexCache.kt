@@ -24,13 +24,27 @@ import javax.crypto.spec.GCMParameterSpec
  * Cache corruption, key invalidation, or schema changes are treated as a cache miss.
  */
 internal class AndroidVaultIndexCache(context: Context) {
-    private val directory = File(context.applicationContext.noBackupFilesDir, "vault-index-cache").apply { mkdirs() }
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.noBackupFilesDir, "vault-index-cache").apply { mkdirs() }
+    private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    fun budgetBytes(treeUri: String): Long = preferences.getLong(KEY_BUDGET_BYTES + digest(treeUri), DEFAULT_BUDGET_BYTES)
+        .coerceIn(MIN_BUDGET_BYTES, MAX_BUDGET_BYTES)
+
+    suspend fun setBudgetBytes(treeUri: String, value: Long) = withContext(Dispatchers.IO) {
+        require(value in MIN_BUDGET_BYTES..MAX_BUDGET_BYTES) { "Derived metadata budget must be between 1 and 64 MiB." }
+        check(preferences.edit().putLong(KEY_BUDGET_BYTES + digest(treeUri), value).commit()) {
+            "Derived metadata budget could not be saved."
+        }
+        if (usage(treeUri) > value) clear(treeUri)
+    }
 
     suspend fun read(treeUri: String): VaultCachedIndex? = withContext(Dispatchers.IO) {
         val file = atomicFile(treeUri)
         try {
             val stored = file.openRead().use { it.readBytes() }
-            if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > MAX_CACHE_BYTES) {
+            if (stored.size <= IV_BYTES + TAG_BYTES || stored.size > budgetBytes(treeUri) ||
+                stored.size > MAX_BUDGET_BYTES) {
                 file.delete()
                 return@withContext null
             }
@@ -55,7 +69,11 @@ internal class AndroidVaultIndexCache(context: Context) {
 
     suspend fun write(index: VaultCachedIndex) = withContext(Dispatchers.IO) {
         val json = index.toJson().toString().toByteArray(StandardCharsets.UTF_8)
-        require(json.size <= MAX_CACHE_BYTES) { "The vault index cache exceeds its storage limit." }
+        val budget = budgetBytes(index.vaultTreeUri)
+        if (json.size.toLong() + IV_BYTES + TAG_BYTES > budget) {
+            clear(index.vaultTreeUri)
+            return@withContext
+        }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         cipher.updateAAD(index.vaultTreeUri.toByteArray(StandardCharsets.UTF_8))
@@ -72,16 +90,24 @@ internal class AndroidVaultIndexCache(context: Context) {
         }
     }
 
+    suspend fun cachedAt(treeUri: String): Long? = read(treeUri)?.cachedAtMillis
+
     suspend fun clear(treeUri: String) = withContext(Dispatchers.IO) {
         atomicFile(treeUri).delete()
     }
 
-    private fun atomicFile(treeUri: String): AtomicFile {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(treeUri.toByteArray(StandardCharsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        return AtomicFile(File(directory, "$digest.vault-index"))
+    suspend fun usage(treeUri: String): Long = withContext(Dispatchers.IO) {
+        val base = atomicFile(treeUri).baseFile
+        listOf(base, File(base.path + ".bak")).filter { it.isFile }.sumOf { it.length() }
     }
+
+    private fun atomicFile(treeUri: String): AtomicFile {
+        return AtomicFile(File(directory, "${digest(treeUri)}.vault-index"))
+    }
+
+    private fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(StandardCharsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun getExistingKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -110,6 +136,9 @@ internal class AndroidVaultIndexCache(context: Context) {
         .put("version", CACHE_VERSION)
         .put("treeUri", vaultTreeUri)
         .put("cachedAt", cachedAtMillis)
+        .put("contentRevisions", JSONObject().apply {
+            contentRevisions.forEach { (documentId, revision) -> put(documentId, revision) }
+        })
         .put("listing", JSONObject()
             .put("files", JSONArray().apply { listing.files.forEach { put(it.toJson()) } })
             .put("folders", JSONArray().apply { listing.folders.forEach { put(it.toJson()) } })
@@ -138,7 +167,16 @@ internal class AndroidVaultIndexCache(context: Context) {
                 nodes, edges, graphJson.getInt("indexed"),
                 graphJson.getInt("skipped"), graphJson.getInt("unresolved")
             ),
-            cachedAtMillis = getLong("cachedAt")
+            cachedAtMillis = getLong("cachedAt"),
+            contentRevisions = getJSONObject("contentRevisions").let { revisions ->
+                buildMap {
+                    val keys = revisions.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        put(key, revisions.getString(key))
+                    }
+                }
+            }
         )
     }
 
@@ -203,7 +241,11 @@ internal class AndroidVaultIndexCache(context: Context) {
         const val IV_BYTES = 12
         const val TAG_BYTES = 16
         const val TAG_BITS = 128
-        const val CACHE_VERSION = 1
-        const val MAX_CACHE_BYTES = 16 * 1024 * 1024
+        const val CACHE_VERSION = 2
+        const val PREFERENCES_NAME = "vault_derived_cache_settings"
+        const val KEY_BUDGET_BYTES = "budget_bytes_"
+        const val DEFAULT_BUDGET_BYTES = 16L * 1024 * 1024
+        const val MIN_BUDGET_BYTES = 1L * 1024 * 1024
+        const val MAX_BUDGET_BYTES = 64L * 1024 * 1024
     }
 }

@@ -63,6 +63,18 @@ class AssistantProviderConfigurationTest {
     }
 
     @Test
+    fun configurationFingerprintIsStableCanonicalAndSensitiveToEveryProviderField() {
+        val original = AssistantProviderConfiguration(
+            providerId = "openai", endpoint = "https://api.example.com/v1/", model = "model-a"
+        )
+        assertEquals(original.configurationFingerprintSha256(), original.copy(endpoint = "https://api.example.com/v1").configurationFingerprintSha256())
+        assertNotNull(original.configurationFingerprintSha256().takeIf { it != original.copy(providerId = "gemini").configurationFingerprintSha256() })
+        assertNotNull(original.configurationFingerprintSha256().takeIf { it != original.copy(endpoint = "https://other.example.com/v1").configurationFingerprintSha256() })
+        assertNotNull(original.configurationFingerprintSha256().takeIf { it != original.copy(model = "model-b").configurationFingerprintSha256() })
+        assertEquals(64, original.configurationFingerprintSha256().length)
+    }
+
+    @Test
     fun consentFingerprintChangesWhenEndpointOrModelChanges() {
         val original = AssistantProviderConfiguration(
             endpoint = "https://api.example.com/v1",

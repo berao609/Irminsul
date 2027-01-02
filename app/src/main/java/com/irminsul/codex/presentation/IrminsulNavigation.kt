@@ -23,3 +23,5 @@ internal enum class LibrarySection(val label: String) {
     KNOWLEDGE("Knowledge"),
     DOCUMENTS("Documents")
 }
+
+internal val DEFAULT_LIBRARY_SECTION = LibrarySection.VAULT

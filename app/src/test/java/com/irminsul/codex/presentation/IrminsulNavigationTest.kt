@@ -21,6 +21,7 @@ class IrminsulNavigationTest {
 
     @Test
     fun libraryOpensOnVaultAndKeepsOtherSectionsAvailable() {
+        assertEquals(LibrarySection.VAULT, DEFAULT_LIBRARY_SECTION)
         assertEquals(
             listOf("Vault", "Memory", "Knowledge", "Documents"),
             LibrarySection.entries.map(LibrarySection::label)

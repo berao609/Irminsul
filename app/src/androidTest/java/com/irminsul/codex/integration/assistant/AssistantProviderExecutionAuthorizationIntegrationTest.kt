@@ -1,5 +1,9 @@
 package com.irminsul.codex.integration.assistant
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.yield
+
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,7 +14,9 @@ import com.irminsul.codex.integration.security.AssistantProviderCredentialStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +75,33 @@ class AssistantProviderExecutionAuthorizationIntegrationTest {
     }
 
     @Test
+    fun changingEndpointInvalidatesPreviouslyGrantedConsent() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "integration-only-secret")
+        assertSame(AssistantExecutionAuthorization.Allowed, authorizer.authorize())
+
+        settingsStore.saveConfiguration(configuration.copy(endpoint = "https://api.example.invalid/v2"))
+
+        assertBlocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+    }
+
+    @Test
+    fun credentialRotationChangesTheGenerationWithoutChangingProviderConsent() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "first-integration-secret")
+        val original = credentialStore.getCredentialSnapshot(configuration.providerId)!!
+
+        credentialStore.saveApiKey(configuration.providerId, "replacement-integration-secret")
+        val replacement = credentialStore.getCredentialSnapshot(configuration.providerId)!!
+
+        assertNotEquals(original.second, replacement.second)
+        assertEquals("replacement-integration-secret", replacement.first)
+        assertSame(AssistantExecutionAuthorization.Allowed, authorizer.authorize())
+    }
+
+    @Test
     fun changingModelInvalidatesPreviouslyGrantedConsent() = runBlocking {
         settingsStore.saveConfiguration(configuration)
         settingsStore.grantConsent(configuration)
@@ -78,6 +111,34 @@ class AssistantProviderExecutionAuthorizationIntegrationTest {
         settingsStore.saveConfiguration(configuration.copy(model = "different-model"))
 
         assertBlocked(AssistantExecutionBlockReason.CONSENT_REQUIRED)
+    }
+
+    @Test
+    fun everyProviderMutationWaitsForDispatchAdmissionCriticalSection() = runBlocking {
+        settingsStore.saveConfiguration(configuration)
+        settingsStore.grantConsent(configuration)
+        credentialStore.saveApiKey(configuration.providerId, "integration-only-secret")
+        val repository = AssistantProviderSettingsRepositoryImpl(settingsStore, credentialStore)
+
+        suspend fun assertMutationWaits(mutation: suspend () -> Unit) {
+            val pending = AssistantProviderDispatchGate.withMutationLock {
+                val deferred = async(Dispatchers.IO) { mutation() }
+                yield()
+                assertFalse("provider mutation must wait for the dispatch gate", deferred.isCompleted)
+                deferred
+            }
+            pending.await()
+        }
+
+        val replacement = configuration.copy(model = "replacement-model")
+        assertMutationWaits { repository.saveConfiguration(replacement) }
+        assertMutationWaits { repository.grantConsent(replacement) }
+        assertMutationWaits { repository.saveApiKey(configuration.providerId, "replacement-secret") }
+        assertMutationWaits { repository.clearApiKey(configuration.providerId) }
+        assertMutationWaits { repository.revokeConsent() }
+
+        assertFalse(settingsStore.hasCurrentConsent(replacement))
+        assertEquals(null, credentialStore.getApiKey(configuration.providerId))
     }
 
     private suspend fun assertBlocked(expected: AssistantExecutionBlockReason) {
