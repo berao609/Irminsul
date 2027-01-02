@@ -110,6 +110,9 @@ class AgentCipher(context: Context) {
             row.encryptedPayload
         ))
         checkVersion(payload)
+        if (payload.getString("toolCallId") != row.toolCallId) {
+            throw GeneralSecurityException("Execution tool-call identity does not match its encrypted payload.")
+        }
         // Rows created before schema 17 may already contain the digest in their
         // encrypted payload while the new SQL column is necessarily NULL. Keep those
         // checkpoints readable, but SQL gates still prevent them from reconciling.
