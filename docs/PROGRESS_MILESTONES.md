@@ -1,11 +1,11 @@
-## Exact-head CI correction — durable rename receipt validation — 2027-01-01
+## Exact-head CI correction — durable rename receipt validation — 2027-01-02
 
-- Build Debug APK and CodeQL Java/Kotlin both failed during Kotlin compilation on head `6ab402b21e73118a52d7fe5870871a811b61567f`. The compiler reported an unresolved `VaultContentRevision` reference and malformed literal escaped newline sequences in the rename-receipt validation.
-- Added the canonical domain import and rewrote the validation expression as ordinary Kotlin source. The rule still requires the replacement revision to equal the hash of the exact target filename.
-- Added an Android instrumentation regression rejecting a rename receipt whose replacement revision does not match its target filename.
-- Commits: `cc45d5e05068320e83c4d35b811e916a79fa209b`, `f22a6f2d62bd52a60af986025d285f4848236cc4`, `9d14621344c117feefbca8ea384a05824b848489`.
-- Verification on the corrected head is pending. The previous Android lint, unit-test, and instrumentation steps completed, but the workflow aggregate failed because compilation prevented successful APK packaging/signature/upload. No corrected-head pass is claimed.
-- This compile correction does not complete durable mutation recovery or physical SAF/cloud provider qualification.
+- Build Debug APK and CodeQL Java/Kotlin initially failed during Kotlin compilation on head `6ab402b21e73118a52d7fe5870871a811b61567f`. The compiler reported an unresolved `VaultContentRevision` reference and malformed literal escaped newline sequences in rename-receipt validation.
+- Added the canonical domain import, corrected the Kotlin expression, and added an instrumentation regression that rejects a rename receipt whose replacement revision does not match its target filename.
+- The later JUnit instrumentation compile failure came from two `runBlocking` test methods inferring a non-void return type from a final `assertThrows` expression. Added explicit `Unit` results; no assertions or production behavior were weakened.
+- Latest code head: `913b885ba73eba643c8ef5e229ff5d06f3e9d0f3`.
+- Exact-head CI passed: Build Debug APK `53301541177`, Backend Service `53301541079`, Rust Backend `53301541104`, and CodeQL Advanced `53301541172`.
+- CI does not replace physical Android process-kill or live SAF/cloud provider acceptance.
 
 ---
 
