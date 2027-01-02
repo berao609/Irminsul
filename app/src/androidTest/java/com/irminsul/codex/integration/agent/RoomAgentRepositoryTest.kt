@@ -659,6 +659,46 @@ class RoomAgentRepositoryTest {
     }
 
     @Test
+    fun runCheckpointQueriesIncludeTerminalRowsBeyondTheFirstPage() = runBlocking {
+        val profile = agent()
+        repository.createAgent(profile)
+        val runId = "run-query-over-page-limit"
+        repository.createRun(AgentRun(
+            id = runId,
+            agentId = profile.id,
+            prompt = "Inspect every checkpoint without loading an unbounded list.",
+            status = AgentRunStatus.RUNNING,
+            createdAtEpochMillis = 200,
+            startedAtEpochMillis = 201
+        ))
+        var target: AgentExecutionStep? = null
+        repeat(AgentExecutionJournal.MAX_PAGE_SIZE + 1) { sequence ->
+            val step = executionStep().copy(
+                id = "query-step-$sequence",
+                runId = runId,
+                sequence = sequence,
+                toolCallId = "query-call-$sequence",
+                idempotencyKey = "$runId:$sequence:query-call-$sequence",
+                status = if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE)
+                    AgentExecutionStepStatus.OUTCOME_CONFIRMED_FAILURE
+                else AgentExecutionStepStatus.SUCCEEDED,
+                retrySafety = AgentExecutionRetrySafety.EXTERNAL_RECONCILIATION_REQUIRED
+            )
+            repository.createStep(step)
+            if (sequence == AgentExecutionJournal.MAX_PAGE_SIZE) target = step
+        }
+
+        assertEquals(AgentExecutionJournal.MAX_PAGE_SIZE + 1, repository.nextStepSequence(runId))
+        assertEquals(
+            requireNotNull(target),
+            repository.getStepByToolCallId(runId, "query-call-${AgentExecutionJournal.MAX_PAGE_SIZE}")
+        )
+        assertFalse(repository.hasRecoverableCheckpoint(runId))
+        assertFalse(repository.hasUnresolvedCheckpoint(runId))
+        assertTrue(repository.hasConfirmedExternalFailure(runId))
+    }
+
+    @Test
     fun interruptedRecoveryClassifiesCheckpointsBeyondTheFirstPage() = runBlocking {
         val profile = agent()
         repository.createAgent(profile)
