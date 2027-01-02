@@ -115,12 +115,9 @@ class AssistantRecoveredExecutionCoordinator(
             }
         }
         try {
-        val siblings = journal.listSteps(step.runId, AgentExecutionJournal.MAX_PAGE_SIZE)
-        if (siblings.count { it.id == step.id } != 1 ||
-            siblings.count { it.toolCallId == step.toolCallId } != 1 ||
-            siblings.count { it.sequence == step.sequence } != 1 ||
-            siblings.count { it.idempotencyKey == step.idempotencyKey } != 1
-        ) return blocked("The original step/call identity is ambiguous.")
+        if (!journal.hasUniqueStepIdentity(step)) {
+            return blocked("The original step/call identity is ambiguous.")
+        }
         val arguments = try {
             RecoveryArgumentsJson.decodeObject(step.argumentsJson)
         } catch (_: Exception) {
